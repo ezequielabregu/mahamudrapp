@@ -10,6 +10,7 @@ import { Estadisticas } from './screens/Estadisticas';
 import { Historial } from './screens/Historial';
 import { Hoy } from './screens/Hoy';
 import { Instalar } from './screens/Instalar';
+import { Novedades } from './screens/Novedades';
 import { Programa } from './screens/Programa';
 import { Registrar } from './screens/Registrar';
 import { Respaldo } from './screens/Respaldo';
@@ -74,6 +75,7 @@ const router = createHashRouter([
           { path: 'respaldo', element: <Respaldo /> },
           { path: 'ajustes', element: <Ajustes /> },
           { path: 'instalar', element: <Instalar /> },
+          { path: 'novedades', element: <Novedades /> },
         ],
       },
       { path: 'contador/:practica', element: <Contador /> },

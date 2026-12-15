@@ -8,6 +8,7 @@ import { Seccion } from '../components/Seccion';
 import { repositorio, type Apariencia, type EscalaTexto, type Preferencias } from '../db/repositorio';
 import { esFechaValida } from '../domain/fechas';
 import { contar, formatearFechaCorta, haceCuanto } from '../domain/formato';
+import { novedades, ultimaFecha } from '../domain/novedades';
 import { programa } from '../domain/programa';
 import { useHoy } from '../hooks/useHoy';
 import { useInstalacion } from '../hooks/useInstalacion';
@@ -18,6 +19,9 @@ const APARIENCIAS: { id: Apariencia; titulo: string; descripcion: string }[] = [
   { id: 'clara', titulo: 'Clara', descripcion: 'Fondo claro, como papel.' },
   { id: 'oscura', titulo: 'Oscura', descripcion: 'Poca luz en la pantalla, para meditar.' },
 ];
+
+/** La fecha de las últimas novedades hace de versión: el número de package.json nunca cambió. */
+const ultimaVersion = ultimaFecha(novedades);
 
 const ESCALAS: { id: EscalaTexto; titulo: string }[] = [
   { id: 'pequeno', titulo: 'Pequeño' },
@@ -206,7 +210,15 @@ function FormularioAjustes({ prefs }: { prefs: Preferencias }) {
         <BorrarRegistros />
       </GrupoSeccion>
 
-      <p className="text-center text-tenue">Versión {__VERSION_APP__}</p>
+      {/* Al pie, con el mismo estilo de botón que los accesos de arriba (una fila fina se veía poco). */}
+      <div className="space-y-2">
+        <Link to="/novedades" state={{ desde: '/ajustes' }} className={clasesBoton()}>
+          Ver las novedades
+        </Link>
+        {ultimaVersion && (
+          <p className="text-center text-tenue">Versión del {formatearFechaCorta(ultimaVersion)}</p>
+        )}
+      </div>
     </Pantalla>
   );
 }

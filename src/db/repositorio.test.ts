@@ -291,4 +291,40 @@ describe('repositorio', () => {
     expect(await destino.db.sesiones.count()).toBe(2);
     expect((await destino.repo.leerPreferencias()).nivel).toBe(1);
   });
+
+  it('novedades: una instalación nueva no es usuario existente; con un registro o un ajuste elegido, sí', async () => {
+    const nueva = nuevoRepo();
+    await nueva.repo.dispositivoId();
+    expect(await nueva.repo.estadoNovedades()).toEqual({ usuarioExistente: false });
+
+    const conAjuste = nuevoRepo();
+    await conAjuste.repo.guardarPreferencia('apariencia', 'clara');
+    expect((await conAjuste.repo.estadoNovedades()).usuarioExistente).toBe(true);
+
+    const conRegistro = nuevoRepo();
+    await conRegistro.repo.registrarConteo({
+      practica: 'chenresi',
+      cantidad: 100,
+      fechaLocal: '2026-10-18',
+      origen: 'manual',
+    });
+    expect((await conRegistro.repo.estadoNovedades()).usuarioExistente).toBe(true);
+  });
+
+  it('novedades: la marca guarda la fecha, nunca vuelve atrás y no la pisa una copia restaurada', async () => {
+    const origen = nuevoRepo();
+    await origen.repo.marcarNovedadesVistas('2026-12-01');
+    const lectura = leerCopia(JSON.stringify(await origen.repo.exportarTodo()));
+    if (!lectura.ok) throw new Error(lectura.error);
+
+    const { repo } = nuevoRepo();
+    await repo.marcarNovedadesVistas('2026-12-14');
+    expect((await repo.estadoNovedades()).vista).toBe('2026-12-14');
+    await repo.marcarNovedadesVistas('2026-11-01');
+    expect((await repo.estadoNovedades()).vista).toBe('2026-12-14');
+    await expect(repo.marcarNovedadesVistas('2026-02-30')).rejects.toThrow();
+
+    await repo.importarCopia(lectura.copia);
+    expect((await repo.estadoNovedades()).vista).toBe('2026-12-14');
+  });
 });

@@ -27,7 +27,7 @@ export interface CopiaLeida {
 export type ResultadoLectura = { ok: true; copia: CopiaLeida } | { ok: false; error: string };
 
 /** Ajustes que nunca se importan: son propios de cada teléfono o de un momento. */
-const AJUSTES_LOCALES = new Set(['dispositivoId', 'shineEnCurso']);
+const AJUSTES_LOCALES = new Set(['dispositivoId', 'shineEnCurso', 'novedadesVistas']);
 
 const esTexto = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
 const esNumero = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -122,7 +122,7 @@ export function leerCopia(texto: string): ResultadoLectura {
       versionEsquema: datos.versionEsquema,
       sesiones: sesiones.validos,
       conteos: conteos.validos,
-      // Los ajustes locales (dispositivo, sesión en curso) se descartan sin contarlos como error.
+      // Los ajustes locales (dispositivo, sesión en curso, novedades vistas) se descartan sin contarlos como error.
       ajustes: ajustes.validos,
       respaldos: respaldos.validos,
       borradores: borradores.validos,

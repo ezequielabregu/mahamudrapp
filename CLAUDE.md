@@ -8,8 +8,7 @@ App web instalable (PWA) para organizar y registrar la práctica diaria del **pr
 
 Cada día, la app le dice al practicante qué hacer en cada sesión, lo guía paso a paso con los textos (fonética tibetana y español), mide el tiempo con sonido de cuenco, cuenta postraciones y mantras, y registra todo para mostrar estadísticas de avance.
 
-- **Etapa actual:** uso personal del autor (Ezequiel). Cuando la app funcione bien, se la mostrará a Lama Rinchen; si está de acuerdo, se avanza con la versión grupal.
-- **Etapa futura:** distribución al grupo del seminario, que incluye varios **adultos mayores con pocos conocimientos tecnológicos**. Toda decisión de diseño debe pensar en ellos.
+- **Etapa actual:** la usa el grupo del seminario de Lama Rinchen desde el 22 de octubre de 2026, que incluye varios **adultos mayores con pocos conocimientos tecnológicos**. Toda decisión de diseño debe pensar en ellos. Cada push llega a usuarios reales: ninguna actualización puede perder registros (ver la prueba de actualización en 4).
 - Una sola app para Android, iPhone y iPad. No hay versión nativa ni publicación en tiendas.
 
 Documento de producto con las decisiones y su justificación: `docs/arquitectura.md`.
@@ -48,7 +47,7 @@ La máxima: **la app es una herramienta, nunca una distracción.** Ante cualquie
 
 No agregar librerías de estado global (Redux, Zustand, etc.) salvo necesidad demostrada: alcanza con hooks de React y `useLiveQuery` de Dexie. No usar Bootstrap ni librerías de componentes pesadas.
 
-**Hosting y origen de los datos.** IndexedDB queda atado al origen (dominio). En `usuario.github.io` todos los proyectos de Pages comparten origen, y mudar la app a otro dominio obliga a exportar e importar. Para la etapa personal alcanza con GitHub Pages; **antes de repartir la app al grupo**, fijar la URL definitiva, idealmente un subdominio propio (por ejemplo `mahamudra.ezequielabregu.net`, como dominio personalizado de Pages o en el VPS) y no cambiarla más.
+**Hosting y origen de los datos.** IndexedDB queda atado al origen (dominio). En `usuario.github.io` todos los proyectos de Pages comparten origen, y mudar la app a otro dominio obliga a exportar e importar. La app se repartió al grupo en `https://ezequielabregu.github.io/mahamudrapp/`: esa es la URL definitiva. Mudarla (por ejemplo, a un subdominio propio) obligaría a cada persona a exportar e importar sus registros: no hacerlo sin un plan de mudanza.
 
 **Textos y repo público.** El repo es público. Se publican solo los textos que usa la app; el PDF del libro y la transcripción del seminario (tiene nombres y comentarios de participantes) están en `.gitignore`. Antes de distribuir al grupo, consultar a Lama Rinchen por el uso de los textos (© Claire Lumière).
 
@@ -67,9 +66,34 @@ npm run typecheck    # tsc --noEmit
 
 El despliegue ocurre solo al hacer push a `main` (workflow `.github/workflows/deploy.yml`). La ruta base sale de la variable `BASE_PATH` (el workflow la pone en `/<nombre-del-repo>/`; con dominio propio va `/`). Repo: `https://github.com/ezequielabregu/mahamudrapp`, así que la app queda en `https://ezequielabregu.github.io/mahamudrapp/`. Para probar el build local: `BASE_PATH=/mahamudrapp/ npm run build && BASE_PATH=/mahamudrapp/ npm run preview`.
 
+### Flujo de trabajo: ramas y prueba local
+
+`main` es producción: cada push a `main` se publica para el grupo. Nunca se trabaja directo en `main`.
+
+1. **Cada tarea, en su rama**, creada por el autor desde `main` actualizada, con un nombre corto en
+   español (`correccion-minutos`, `boton-volver-shine`). Claude trabaja sobre la rama en la que
+   está el repo; nunca crea ni cambia ramas, ni hace commits, merges, push ni nada en GitHub (ver 11).
+   Si al empezar una tarea el repo está en `main`, Claude lo avisa antes de tocar nada.
+2. **Probar la rama en la computadora, con vista de celular:**
+   - `npm run dev` mientras se trabaja; `npm run build && npm run preview` para la revisión final
+     (service worker, sin conexión, instalación).
+   - Vista móvil de Chrome o de VS Code (anchos 320, 360 y 390 px, con las cuatro escalas de letra);
+     modo de diseño adaptable de Safari (WebKit, como el iPhone); simulador de iPhone de Xcode para
+     lo propio de iOS (instalación, app instalada).
+   - `localhost` es otro dominio: arranca vacío y nunca toca los registros reales. Para probar con
+     datos, restaurar una copia hecha desde el celular.
+   - Lo que la computadora no reemplaza (interruptor de silencio, pantalla bloqueada, tacto real):
+     el celular por wifi con `npm run dev -- --host`.
+3. **Publicar por tandas:** cada rama probada se une a `main` en la computadora; el grupo no ve
+   nada hasta el push a `main`, que es lo único que publica (`git log origin/main..main` muestra lo
+   que se va a publicar). Conviene juntar varios cambios y publicar cada tanto: cada publicación le
+   muestra al grupo "Actualizar ahora" y Novedades. Las ramas se pueden subir a GitHub como respaldo
+   sin publicar nada. Antes del push: poner la fecha de la entrada de Novedades y correr la prueba
+   de actualización entre `origin/main` y `main`.
+
 Node.js se instaló con Homebrew (`brew install node`).
 
-Antes de dar una tarea por terminada: `npm run typecheck && npm run lint && npm run test`.
+Antes de dar una tarea por terminada: `npm run typecheck && npm run lint && npm run test`, una prueba del build en el navegador y la **prueba de actualización**: compilar la versión publicada (`origin/main`, con `git archive`) y la nueva, servirlas en la misma dirección (`/mahamudrapp/`) con un servidor que cambia de versión en caliente, cargar datos en la vieja usando la app (ajustes, sesión manual, conteos, una corrección negativa, un conteo sin terminar, un Shiné en curso, una copia descargada), publicar la nueva, tocar "Actualizar ahora" y comparar IndexedDB registro por registro; verificar Hoy, el contador que retoma el borrador, que funcione sin conexión y que restaurar la copia no duplique.
 
 ## 5. Estructura del repositorio
 
@@ -90,11 +114,13 @@ Antes de dar una tarea por terminada: `npm run typecheck && npm run lint && npm 
 │  │  ├─ programa.json         # trimestres, semana tipo, metas
 │  │  ├─ sesiones.json         # estructura de pasos de cada tipo de sesión
 │  │  ├─ textos.json           # plegarias: fonética, español, páginas
-│  │  └─ reflexiones.json      # guías breves de las 4 reflexiones y del tong-len
+│  │  ├─ reflexiones.json      # guías breves de las 4 reflexiones y del tong-len
+│  │  └─ novedades.json        # qué cambió en cada versión, para el grupo (ver 9.1)
 │  ├─ domain/                  # lógica pura y testeable (sin React, sin Dexie)
 │  │  ├─ calendario.ts         # qué toca hoy: trimestre, día, reflexión, soporte
 │  │  ├─ estadisticas.ts       # regularidad, rachas, acumulados, proyecciones
-│  │  └─ conteos.ts            # sumas con correcciones
+│  │  ├─ conteos.ts            # sumas con correcciones
+│  │  └─ novedades.ts          # qué novedades falta ver
 │  ├─ db/
 │  │  ├─ schema.ts             # Dexie: tablas, índices, versiones y migraciones
 │  │  └─ repositorio.ts        # única puerta de lectura y escritura a la base
@@ -104,7 +130,7 @@ Antes de dar una tarea por terminada: `npm run typecheck && npm run lint && npm 
 │  │  └─ googleDrive.ts        # etapa 2 (ver 9.3)
 │  ├─ audio/                   # reproducción de cuencos (ver 8.3)
 │  ├─ components/              # componentes de UI reutilizables
-│  ├─ screens/                 # Hoy, Programa, Contador, Registrar, Respaldo, Ajustes, Instalar (y luego Practica, Estadisticas)
+│  ├─ screens/                 # Hoy, Programa, Contador, Registrar, Respaldo, Ajustes, Instalar, Novedades (y luego Practica, Estadisticas)
 │  ├─ hooks/
 │  └─ main.tsx
 └─ tests/e2e/
@@ -285,7 +311,8 @@ interface Conteo {
 }
 
 interface Ajuste { clave: string; valor: unknown; actualizadoEn: string; }
-// claves actuales: dispositivoId, fechaInicio, nivel, compromiso, escalaTexto, sonidoContador, apariencia
+// claves actuales: dispositivoId, fechaInicio, nivel, compromiso, escalaTexto, sonidoContador, apariencia,
+//   minutosShine, shineEnCurso, novedadesVistas (fecha de las últimas novedades vistas; no se importa)
 // previstas: sonidoInicio, sonidoFin, campanaIntermedia, mostrarFonetica
 
 interface Borrador {        // conteo en curso, NO es registro de práctica
@@ -320,6 +347,7 @@ Tablas: `sesiones`, `conteos`, `ajustes`, `respaldos` (log de exportaciones) y `
 - **Ajustes:** arriba, accesos a Historial, Registrar y Copia; después nivel, compromiso (solo nivel 1), tamaño de texto, sonido, fecha de inicio, estado del teléfono; al final, borrar todos los registros.
 - **Navegación:** tres pestañas abajo, cada una con ícono y nombre (`components/IconosNavegacion.tsx`, trazo fino): Hoy (persona meditando) · Avance (columnas) · Ajustes (engranaje). Programa se abre desde la fila "Programa del 1º trimestre" de Hoy, debajo de la tarjeta de Chenresi y separada de "Durante el día" (fila fina con borde, ícono de calendario y flecha, sin relleno ni sombra: se distingue sin competir con las tarjetas; un simple enlace quedaba escondido, y arriba de todo, en la cabecera, no le gustó al autor), y vuelve con "← Hoy"; mientras está abierto, queda marcada la pestaña Hoy. Las subpantallas de Ajustes (Historial, Registrar, Copia, Instalar) tienen un botón visible "← Ajustes" en la banda; al Historial también se entra desde Avance, y entonces dice "← Avance" y queda marcada esa pestaña.
 - **Instalar:** guía ilustrada según el sistema detectado (ver 9.1).
+- **Novedades** (`screens/Novedades.tsx`): qué cambió en la app. Se abre sola una vez después de una actualización (ver 9.1), con "La app se actualizó. Tus registros están intactos.", una frase por cambio y el botón "Ir a Hoy". Desde Ajustes (botón "Ver las novedades" al pie, con el mismo estilo que los accesos de arriba, y "Versión del…" debajo; una fila fina se veía poco) muestra todas las versiones con su fecha, solo lectura.
 
 ### 8.2 Accesibilidad (obligatorio)
 
@@ -382,6 +410,7 @@ Elegante y moderno, inspirado en la tradición tibetana sin caer en el kitsch. L
   - **Android (Chrome):** botón "Instalar app" con el evento `beforeinstallprompt`.
 - Si la app ya está instalada (`display-mode: standalone`), no mostrar la guía.
 - Cuando hay una actualización, avisar con un mensaje simple **solo en la pantalla Hoy**, primero que todo ("Actualizar ahora"), nunca en medio de una sesión o del contador. El aviso es una banda roja (`components/AvisoActualizacion.tsx`, token `destacado` #9b1c1f, igual en los dos temas) para que no se confunda con los avisos dorados ni con los botones.
+- **Novedades después de actualizar** (pedido del autor, diciembre 2026): la lista está en `src/content/novedades.json`, de la más nueva a la más vieja, cada versión con `fecha` (la del push) y al menos un cambio, con tantas frases como hagan falta. La fecha más nueva hace de versión: Ajustes dice "Versión del …" (el número de `package.json` nunca cambió). La última fecha vista se guarda en `ajustes` (`novedadesVistas`) al mostrar la pantalla, así se ve una sola vez. Solo **Hoy** redirige a Novedades: nunca la sesión ni el contador. Quien ya usaba la app antes de que existiera la marca ve solo la última versión; una instalación nueva no ve nada. Si alguien se saltó varias versiones, las ve todas juntas. Una entrada por publicación: cada cambio visible agrega su frase a la entrada de arriba, y la fecha se pone al hacer el push.
 
 ### 9.2 Respaldo, etapa 1 (manual)
 
@@ -411,7 +440,8 @@ Elegante y moderno, inspirado en la tradición tibetana sin caer en el kitsch. L
 - Tono de la interfaz: cálido y simple, tratando de "vos" (español rioplatense). Nunca usar el guion largo "—" en textos de la app ni de la documentación.
 - Componentes chicos, funciones puras en `domain/`, sin lógica en los JSON de contenido.
 - Commits pequeños y descriptivos. Nada de código muerto ni `console.log` en `main`.
-- **Claude nunca hace `git commit` ni `git push`.** Los hace siempre el autor. Claude deja los cambios en el árbol de trabajo y propone el mensaje de commit.
+- **Cada cambio que el grupo nota lleva su frase en `src/content/novedades.json`**, en el mismo commit: en vos, qué cambia para la persona y dónde encontrarlo ("En Ajustes → Ver lo registrado, podés ver todo lo que cargaste, día por día."). Los arreglos invisibles no se anuncian; una versión sin cambios visibles no lleva entrada. Los tests validan la lista.
+- **Claude nunca hace `git commit`, `git push`, ni crea, cambia o une ramas, ni toca GitHub.** Todo eso lo hace siempre el autor. Claude deja los cambios en el árbol de trabajo de la rama actual y propone el mensaje de commit, sin línea `Co-Authored-By`.
 - Antes de agregar una dependencia, justificarla en el mensaje del commit.
 
 ## 12. Hoja de ruta
@@ -423,7 +453,7 @@ Elegante y moderno, inspirado en la tradición tibetana sin caer en el kitsch. L
 3. **Estadísticas:** regularidad, rachas, acumulados, proyección, resumen tipo carnet.
 4. **Contenido completo:** textos y sesiones de los trimestres 2 a 4 (Vajrasattva, mandala, guru yoga).
 5. **Google Drive automático.**
-6. **Versión grupal:** revisión de accesibilidad con usuarios reales del grupo y guía de instalación para el encuentro presencial.
+6. **Versión grupal (en uso desde el 22/10/2026):** falta la revisión de accesibilidad con usuarios reales del grupo.
 
 ## 13. Fuera de alcance (por ahora)
 

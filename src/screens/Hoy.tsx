@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { Link, useLocation, useOutletContext } from 'react-router';
+import { Link, Navigate, useLocation, useOutletContext } from 'react-router';
 import type { ContextoLayout } from '../App';
 import { Aviso } from '../components/Aviso';
 import { AvisoActualizacion } from '../components/AvisoActualizacion';
@@ -28,6 +28,7 @@ import { guiaPreliminar, guiaShine, pasosDelDia } from '../domain/sesiones';
 import { useDia } from '../hooks/useDia';
 import { useHoy } from '../hooks/useHoy';
 import { useInstalacion } from '../hooks/useInstalacion';
+import { useNovedadesSinVer } from '../hooks/useNovedades';
 import { usePreferencias } from '../hooks/usePreferencias';
 
 export function Hoy() {
@@ -47,7 +48,13 @@ export function Hoy() {
   const instalacion = useInstalacion();
   const { actualizacionLista, actualizar } = useOutletContext<ContextoLayout>();
   const mensaje = (useLocation().state as { mensaje?: string } | null)?.mensaje;
+  const novedadesSinVer = useNovedadesSinVer();
 
+  // Después de una actualización, lo que cambió se cuenta una vez, antes de Hoy. Solo desde acá:
+  // nunca en medio de una sesión ni del contador.
+  if (novedadesSinVer && novedadesSinVer.length > 0) {
+    return <Navigate to="/novedades" replace state={{ fechas: novedadesSinVer.map((n) => n.fecha) }} />;
+  }
   if (!prefs || !dia) return null;
   const { info, resumen } = dia;
   const pendientes = (borradores ?? []).filter((b) => totalBorrador(b) > 0);

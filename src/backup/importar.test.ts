@@ -74,13 +74,14 @@ describe('leerCopia', () => {
     expect(r.copia.descartados).toBe(4);
   });
 
-  it('nunca importa el id de dispositivo ni una sesión en curso', () => {
+  it('nunca importa el id de dispositivo, una sesión en curso ni las novedades vistas', () => {
     const r = leerCopia(
       copia({
         ajustes: [
           { clave: 'nivel', valor: 2, actualizadoEn: '' },
           { clave: 'dispositivoId', valor: 'otro', actualizadoEn: '' },
           { clave: 'shineEnCurso', valor: {}, actualizadoEn: '' },
+          { clave: 'novedadesVistas', valor: '2026-10-01', actualizadoEn: '' },
         ],
       }),
     );

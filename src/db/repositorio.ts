@@ -101,6 +101,7 @@ export interface CopiaCompleta {
 
 const CLAVE_DISPOSITIVO = 'dispositivoId';
 const CLAVE_SHINE_EN_CURSO = 'shineEnCurso';
+const CLAVE_NOVEDADES_VISTAS = 'novedadesVistas';
 const DURACION_MAXIMA_SEG = 24 * 60 * 60;
 
 export function crearRepositorio(db: BaseMahamudra, ahora: () => Date = () => new Date()) {
@@ -366,6 +367,39 @@ export function crearRepositorio(db: BaseMahamudra, ahora: () => Date = () => ne
     return (await cerrarShine(true)) !== null;
   }
 
+  /**
+   * Fecha de las últimas novedades vistas y si este teléfono ya tenía uso (registros, copias,
+   * borradores o ajustes elegidos) antes de que existieran las novedades. Solo lee.
+   */
+  async function estadoNovedades(): Promise<{ vista?: string; usuarioExistente: boolean }> {
+    const fila = await db.ajustes.get(CLAVE_NOVEDADES_VISTAS);
+    if (typeof fila?.valor === 'string' && esFechaValida(fila.valor)) {
+      return { vista: fila.valor, usuarioExistente: true };
+    }
+    const cantidades = await Promise.all([
+      db.sesiones.count(),
+      db.conteos.count(),
+      db.respaldos.count(),
+      db.borradores.count(),
+      db.ajustes.filter((a) => a.clave !== CLAVE_DISPOSITIVO && a.clave !== CLAVE_NOVEDADES_VISTAS).count(),
+    ]);
+    return { usuarioExistente: cantidades.some((n) => n > 0) };
+  }
+
+  /** Marca como vistas las novedades hasta esa fecha. Nunca vuelve atrás. */
+  async function marcarNovedadesVistas(fecha: string): Promise<void> {
+    if (!esFechaValida(fecha)) throw new Error('La fecha de las novedades no es válida.');
+    await db.transaction('rw', db.ajustes, async () => {
+      const fila = await db.ajustes.get(CLAVE_NOVEDADES_VISTAS);
+      if (typeof fila?.valor === 'string' && fila.valor >= fecha) return;
+      await db.ajustes.put({
+        clave: CLAVE_NOVEDADES_VISTAS,
+        valor: fecha,
+        actualizadoEn: ahora().toISOString(),
+      });
+    });
+  }
+
   /** Lo que se agregaría con una copia: solo lo que no está (por id). No escribe nada. */
   async function planificarImportacion(copia: CopiaLeida) {
     const id = await dispositivoId();
@@ -438,6 +472,8 @@ export function crearRepositorio(db: BaseMahamudra, ahora: () => Date = () => ne
     iniciarShine,
     cerrarShine,
     cerrarShineSiTermino,
+    estadoNovedades,
+    marcarNovedadesVistas,
 
     sesionesEntre: (desde: string, hasta: string) =>
       db.sesiones.where('fechaLocal').between(desde, hasta, true, false).toArray(),

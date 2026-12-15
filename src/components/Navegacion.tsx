@@ -4,10 +4,11 @@ import { IconoAjustes, IconoAvance, IconoMeditacion } from './IconosNavegacion';
 
 /**
  * Tres pestañas, cada una con ícono y nombre. Programa se abre desde Hoy; Registrar, Copia e
- * Instalar, desde Ajustes: la pestaña de la que salen queda marcada.
+ * Instalar, desde Ajustes: la pestaña de la que salen queda marcada. Novedades se abre sola desde
+ * Hoy después de una actualización, o desde Ajustes (y entonces lo dice `state.desde`).
  */
 const destinos: { a: string; texto: string; icono: ReactNode; tambien: string[] }[] = [
-  { a: '/', texto: 'Hoy', icono: <IconoMeditacion />, tambien: ['/programa'] },
+  { a: '/', texto: 'Hoy', icono: <IconoMeditacion />, tambien: ['/programa', '/novedades'] },
   { a: '/avance', texto: 'Avance', icono: <IconoAvance />, tambien: [] },
   {
     a: '/ajustes',
@@ -19,7 +20,7 @@ const destinos: { a: string; texto: string; icono: ReactNode; tambien: string[] 
 
 export function Navegacion() {
   const { pathname, state } = useLocation();
-  // Una subpantalla a la que se entra desde dos pestañas (Historial) dice de cuál vino.
+  // Una subpantalla a la que se entra desde dos pestañas (Historial, Novedades) dice de cuál vino.
   const desde = (state as { desde?: string } | null)?.desde;
   return (
     <nav
