@@ -1,9 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { obtenerContexto } from '../audio/contexto';
 import { sonarCuencoInicio } from '../audio/cuenco';
-import { sonarMadera } from '../audio/madera';
 import { cancelarSonidos, mantenerSonidos, terminarSonidos } from '../audio/sonidosSesion';
 import { AnilloReloj } from '../components/AnilloReloj';
 import { claseCampoNumero, clasePildora, clasesBoton } from '../components/estilos';
@@ -47,29 +46,27 @@ export function SesionShine() {
   const [fin, setFin] = useState<Fin | null>(null);
   const pantallaEncendida = usePantallaEncendida();
 
+  const aviso = !pantallaEncendida && (
+    <p className="text-center text-tenue">
+      Este navegador no puede mantener la pantalla encendida: si se apaga, el cuenco final puede no sonar.
+    </p>
+  );
+
   let contenido;
   if (fin) contenido = <Terminada fin={fin} />;
   else if (enCurso === undefined) contenido = null;
-  else if (enCurso === null) contenido = <Preparar />;
-  else contenido = <EnCurso enCurso={enCurso} alTerminar={setFin} />;
+  else if (enCurso === null) contenido = <Preparar aviso={aviso} />;
+  else contenido = <EnCurso enCurso={enCurso} alTerminar={setFin} aviso={aviso} />;
 
   return (
     <div className="tema-practica flex min-h-dvh flex-col bg-fondo pt-[env(safe-area-inset-top)] pb-[max(1rem,env(safe-area-inset-bottom))] text-tinta">
       <Lungta />
-      <div className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-5 px-4 pt-4">
-        {contenido}
-        {!pantallaEncendida && !fin && (
-          <p className="text-center text-tenue">
-            Este navegador no puede mantener la pantalla encendida: si se apaga, el cuenco final puede no
-            sonar.
-          </p>
-        )}
-      </div>
+      <div className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-5 px-4 pt-4">{contenido}</div>
     </div>
   );
 }
 
-function Preparar() {
+function Preparar({ aviso }: { aviso: ReactNode }) {
   const hoy = useHoy();
   const prefs = usePreferencias();
   // Como texto, igual que en Registrar: guardado como número, al borrar quedaba "0" y al escribir, "030".
@@ -127,10 +124,8 @@ function Preparar() {
       )}
 
       <section className="space-y-3">
-        <h2 className="text-xl font-semibold">Minutos de meditación</h2>
         <label htmlFor="minutos-shine" className="block text-tenue">
-          Tocá el recuadro y escribí el número.
-          <span className="sr-only"> Minutos de meditación</span>
+          Tocá el recuadro y escribí los minutos.
         </label>
         <input
           id="minutos-shine"
@@ -152,7 +147,6 @@ function Preparar() {
         <h2 id="titulo-recordatorios" className="text-xl font-semibold">
           Recordatorios
         </h2>
-        <p className="text-tenue">Un sonido de madera para notar si estás presente.</p>
         <div role="group" aria-labelledby="titulo-recordatorios" className="flex flex-wrap gap-2">
           {TIPOS_DE_RECORDATORIOS.map((t) => (
             <button
@@ -171,13 +165,10 @@ function Preparar() {
         </div>
         {tipo !== 'no' && (
           <>
-            <p id="pregunta-recordatorios" className="font-semibold">
-              {tipo === 'azar' ? '¿Cuántos?' : '¿Cada cuántos minutos?'}
-            </p>
             {tipo === 'azar' ? (
               <SelectorCantidad
                 key="azar"
-                etiquetadoPor="pregunta-recordatorios"
+                etiquetadoPor="titulo-recordatorios"
                 valor={recordatorios.cantidad}
                 {...pasosDeCantidad(recordatorios.cantidad, minutosSesion * 60)}
                 nombreMenos="Un recordatorio menos"
@@ -187,7 +178,7 @@ function Preparar() {
             ) : (
               <SelectorCantidad
                 key="fijos"
-                etiquetadoPor="pregunta-recordatorios"
+                etiquetadoPor="titulo-recordatorios"
                 valor={recordatorios.cadaMin}
                 {...pasosDeIntervalo(recordatorios.cadaMin, minutosSesion * 60)}
                 nombreMenos="Menos minutos"
@@ -196,20 +187,19 @@ function Preparar() {
               />
             )}
             {minutosValidos(Number(elegidos)) && (
-              <p role="status">{resumenRecordatorios(recordatorios, minutosSesion)}</p>
+              <p role="status" className="text-center text-tenue">
+                {resumenRecordatorios(recordatorios, minutosSesion)}
+              </p>
             )}
-            <button
-              type="button"
-              className={clasesBoton()}
-              onClick={() => sonarMadera(prefs.recordatoriosMadera)}
-            >
-              Escuchar el sonido
-            </button>
           </>
         )}
       </section>
 
-      <div className="mt-auto space-y-3">
+      {aviso}
+
+      {/* Fijo abajo: "Comenzar" queda a la vista aunque haya que bajar para ver los recordatorios. Cubre
+          también el margen inferior de la pantalla, para que nada asome por debajo. */}
+      <div className="sticky bottom-0 -mx-4 mt-auto -mb-[max(1rem,env(safe-area-inset-bottom))] space-y-3 bg-fondo px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
         {error && (
           <p role="alert" className="font-semibold">
             {error}
@@ -217,21 +207,18 @@ function Preparar() {
         )}
         <button
           type="button"
-          className={`${clasesBoton('principal')} min-h-[4.5rem] text-xl`}
+          className={`${clasesBoton('principal')} min-h-[min(4.5rem,20vw)] text-xl`}
           onClick={comenzar}
         >
           Comenzar
         </button>
-        <p className="text-center text-tenue">
-          Suena el cuenco al comenzar y al terminar. La pantalla queda encendida: no cierres la app ni
-          bloquees el teléfono.
-        </p>
       </div>
     </>
   );
 }
 
-function EnCurso({ enCurso, alTerminar }: { enCurso: ShineEnCurso; alTerminar: (fin: Fin) => void }) {
+function EnCurso(props: { enCurso: ShineEnCurso; alTerminar: (fin: Fin) => void; aviso: ReactNode }) {
+  const { enCurso, alTerminar, aviso } = props;
   const navigate = useNavigate();
   const [ahora, setAhora] = useState(() => Date.now());
   const [confirmando, setConfirmando] = useState(false);
@@ -329,6 +316,9 @@ function EnCurso({ enCurso, alTerminar }: { enCurso: ShineEnCurso; alTerminar: (
             : 'Activar el cuenco final'}
         </button>
       )}
+      {/* El aviso del navegador ya lo dice, y activar el sonido es más urgente: nunca las dos cosas. */}
+      {aviso ||
+        (!sonidoPendiente && <p className="-mb-2 text-center text-tenue">No bloquees el teléfono.</p>)}
       <button type="button" className={clasesBoton()} onClick={() => setConfirmando(true)}>
         Terminar antes
       </button>

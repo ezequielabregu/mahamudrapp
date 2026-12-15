@@ -12,9 +12,8 @@ interface Props {
 }
 
 const claseBoton =
-  'flex size-[max(56px,min(3.5rem,18vw))] shrink-0 items-center justify-center rounded-full border-2 ' +
-  'border-acento text-acento select-none active:bg-resalte ' +
-  'disabled:cursor-not-allowed disabled:opacity-40';
+  'flex h-full w-[max(56px,min(3.5rem,18vw))] items-center justify-center text-acento select-none ' +
+  'active:bg-resalte disabled:cursor-not-allowed disabled:opacity-40';
 
 /** Dibujado y no escrito: como letra, la tipografía lo apoya más abajo del centro. Ocupa todo el botón,
  * para que su centro sea el del círculo. */
@@ -38,7 +37,7 @@ export function SelectorCantidad(p: Props) {
     <div
       role="group"
       aria-labelledby={p.etiquetadoPor}
-      className="flex items-center justify-center gap-[min(1.5rem,5vw)]"
+      className="mx-auto flex h-[max(48px,min(3rem,15vw))] w-fit items-center overflow-hidden rounded-full border-2 border-acento"
     >
       <button
         type="button"
@@ -49,7 +48,7 @@ export function SelectorCantidad(p: Props) {
       >
         <Signo />
       </button>
-      <span className="min-w-[2.5ch] text-center font-serif text-[2.5rem] leading-none font-semibold tabular-nums">
+      <span className="min-w-[2.5ch] text-center font-serif text-[min(1.6rem,8vw)] leading-none font-semibold tabular-nums">
         {p.valor}
       </span>
       <button
