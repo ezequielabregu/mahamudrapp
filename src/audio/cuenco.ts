@@ -65,36 +65,7 @@ export function sonarCuencoInicio(): void {
   if (ctx) agendar(ctx, ctx.currentTime + 0.05, 1);
 }
 
-export interface CuencoAgendado {
-  cancelar: () => void;
-  /** Momento, en el reloj de audio, en que empieza a sonar. */
-  cuando: number;
-}
-
-/**
- * Agenda los tres golpes del final dentro de `segundos`. Al quedar en el reloj de audio, suenan
- * a tiempo aunque el navegador frene el JavaScript con la pantalla encendida. null si no hay audio.
- */
-export function agendarCuencoFinal(segundos: number): CuencoAgendado | null {
-  const ctx = obtenerContexto();
-  if (!ctx) return null;
-  const cuando = ctx.currentTime + Math.max(0.05, segundos);
-  return { cancelar: agendar(ctx, cuando, 3), cuando };
-}
-
-/**
- * Al cumplirse el tiempo: si el cuenco agendado no va a sonar ya (el sistema pausó el reloj de
- * audio con la app en segundo plano, o no había nada agendado), lo cancela y suena ahora.
- */
-export function asegurarCuencoFinal(agendado: CuencoAgendado | null): void {
-  const ctx = obtenerContexto();
-  if (!ctx) return;
-  if (agendado && agendado.cuando - ctx.currentTime < 1.5) return;
-  agendado?.cancelar();
-  agendar(ctx, ctx.currentTime + 0.05, 3);
-}
-
-/** ¿El audio está habilitado? En iOS hace falta un toque del usuario después de abrir la app. */
-export function audioHabilitado(): boolean {
-  return obtenerContexto()?.state === 'running';
+/** Agenda los tres golpes del final en el reloj de audio. Devuelve una función que los cancela. */
+export function agendarCuencoFinal(ctx: AudioContext, cuando: number): () => void {
+  return agendar(ctx, Math.max(ctx.currentTime + 0.05, cuando), 3);
 }

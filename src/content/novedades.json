@@ -1,5 +1,12 @@
 [
   {
+    "fecha": "2026-12-15",
+    "cambios": [
+      "En Shiné podés sumar recordatorios: un sonido de madera para notar si estás presente. Los elegís al azar o cada tantos minutos, antes de comenzar. Si no los activás, todo sigue igual.",
+      "En Ajustes → Madera de los recordatorios, podés elegir cómo suenan: grave, media o aguda."
+    ]
+  },
+  {
     "fecha": "2026-12-14",
     "cambios": [
       "Cuando la app se actualice, vas a ver qué cambió. También lo podés ver en Ajustes → Ver las novedades.",

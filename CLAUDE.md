@@ -120,6 +120,7 @@ Antes de dar una tarea por terminada: `npm run typecheck && npm run lint && npm 
 │  │  ├─ calendario.ts         # qué toca hoy: trimestre, día, reflexión, soporte
 │  │  ├─ estadisticas.ts       # regularidad, rachas, acumulados, proyecciones
 │  │  ├─ conteos.ts            # sumas con correcciones
+│  │  ├─ recordatorios.ts      # cuándo suenan los recordatorios de Shiné
 │  │  └─ novedades.ts          # qué novedades falta ver
 │  ├─ db/
 │  │  ├─ schema.ts             # Dexie: tablas, índices, versiones y migraciones
@@ -128,7 +129,7 @@ Antes de dar una tarea por terminada: `npm run typecheck && npm run lint && npm 
 │  │  ├─ exportar.ts           # JSON completo y CSV
 │  │  ├─ importar.ts           # restauración con validación y deduplicación por id
 │  │  └─ googleDrive.ts        # etapa 2 (ver 9.3)
-│  ├─ audio/                   # reproducción de cuencos (ver 8.3)
+│  ├─ audio/                   # cuenco, madera y sonidos agendados de la sesión (ver 8.3 y 8.4)
 │  ├─ components/              # componentes de UI reutilizables
 │  ├─ screens/                 # Hoy, Programa, Contador, Registrar, Respaldo, Ajustes, Instalar, Novedades (y luego Practica, Estadisticas)
 │  ├─ hooks/
@@ -312,7 +313,7 @@ interface Conteo {
 
 interface Ajuste { clave: string; valor: unknown; actualizadoEn: string; }
 // claves actuales: dispositivoId, fechaInicio, nivel, compromiso, escalaTexto, sonidoContador, apariencia,
-//   minutosShine, shineEnCurso, novedadesVistas (fecha de las últimas novedades vistas; no se importa)
+//   minutosShine, recordatoriosShine, recordatoriosCantidad, recordatoriosCadaMin, recordatoriosMadera, shineEnCurso, novedadesVistas (fecha de las últimas novedades vistas; no se importa)
 // previstas: sonidoInicio, sonidoFin, campanaIntermedia, mostrarFonetica
 
 interface Borrador {        // conteo en curso, NO es registro de práctica
@@ -344,7 +345,7 @@ Tablas: `sesiones`, `conteos`, `ajustes`, `respaldos` (log de exportaciones) y `
 - **Respaldo:** exportar, importar, estado de Google Drive (etapa 2). Se entra desde Ajustes.
 - **Historial** (`screens/Historial.tsx`, lógica en `src/domain/historial.ts`): todo lo registrado, día por día, del más reciente al más viejo ("Hoy · …", "Ayer · …"); cada línea dice qué, cómo ("con el contador", "cargado a mano", "con el temporizador", "corrección") y cuánto, con las correcciones en negativo. Botones para filtrar (Todo, Shiné y cada práctica con registros); 20 días por vez y "Ver días anteriores". **Solo lectura**: para corregir remite a Registrar. Se entra desde Ajustes ("Ver lo registrado") y desde Avance; el botón de volver y la pestaña marcada siguen al origen (`state.desde`). Lo pidió un practicante del grupo que no recordaba si había registrado una acumulación.
 - **Registrar:** práctica hecha fuera de la app y correcciones. Se entra desde Ajustes o desde Hoy: "Registrar sin temporizador" (Sesión 1) y "Registrar sin contador" (preliminar, Chenresi y yidam), que abre el formulario con la práctica ya elegida (`?que=conteo&practica=...`). Los campos de número (minutos, cantidad) usan `claseCampoNumero`: hundidos en el fondo, borde marcado y número grande, para que se vean como un lugar a completar aunque estén vacíos. La cantidad lleva título con la unidad ("Cantidad de mantras"), la indicación "Tocá el recuadro y escribí el número." arriba (no como placeholder, que se cortaba); "¿Sumar o restar?" va en su propia sección. Los minutos llevan la misma indicación, con título según la sesión elegida ("Minutos de meditación" para Shiné, "Minutos de práctica" para Preliminares), y sin botones −5 y +5 (sacados a pedido del autor). Los dos campos guardan el valor como texto y lo convierten a número al guardar: guardado como número, al borrar el campo quedaba "0" y al escribir, "030".
-- **Ajustes:** arriba, accesos a Historial, Registrar y Copia; después nivel, compromiso (solo nivel 1), tamaño de texto, sonido, fecha de inicio, estado del teléfono; al final, borrar todos los registros.
+- **Ajustes:** arriba, accesos a Historial, Registrar y Copia; después nivel, compromiso (solo nivel 1), tamaño de texto, sonido al contar, madera de los recordatorios, fecha de inicio, estado del teléfono; al final, borrar todos los registros.
 - **Navegación:** tres pestañas abajo, cada una con ícono y nombre (`components/IconosNavegacion.tsx`, trazo fino): Hoy (persona meditando) · Avance (columnas) · Ajustes (engranaje). Programa se abre desde la fila "Programa del 1º trimestre" de Hoy, debajo de la tarjeta de Chenresi y separada de "Durante el día" (fila fina con borde, ícono de calendario y flecha, sin relleno ni sombra: se distingue sin competir con las tarjetas; un simple enlace quedaba escondido, y arriba de todo, en la cabecera, no le gustó al autor), y vuelve con "← Hoy"; mientras está abierto, queda marcada la pestaña Hoy. Las subpantallas de Ajustes (Historial, Registrar, Copia, Instalar) tienen un botón visible "← Ajustes" en la banda; al Historial también se entra desde Avance, y entonces dice "← Avance" y queda marcada esa pestaña.
 - **Instalar:** guía ilustrada según el sistema detectado (ver 9.1).
 - **Novedades** (`screens/Novedades.tsx`): qué cambió en la app. Se abre sola una vez después de una actualización (ver 9.1), con "La app se actualizó. Tus registros están intactos.", una frase por cambio y el botón "Ir a Hoy". Desde Ajustes (botón "Ver las novedades" al pie, con el mismo estilo que los accesos de arriba, y "Versión del…" debajo; una fila fina se veía poco) muestra todas las versiones con su fecha, solo lectura.
@@ -371,6 +372,14 @@ Tablas: `sesiones`, `conteos`, `ajustes`, `respaldos` (log de exportaciones) y `
   - Duración elegible (preferencia `minutosShine`, 30 por defecto), anillo de reloj, cuenco al comenzar y al terminar, y **registro automático** de la sesión (`origen: 'app'`, con inicio y fin).
   - La sesión en curso se guarda en `ajustes` (clave `shineEnCurso`): sobrevive a recargas y cierres. `cerrarShine` es atómica e idempotente (nunca registra dos veces). Si el tiempo se cumplió fuera de la pantalla, Hoy la registra al volver (`cerrarShineSiTermino`).
   - El cuenco final se agenda en el reloj de audio desde el inicio; si el sistema pausó el audio en segundo plano, suena al volver (hasta 1 minuto tarde; después, solo se registra). Si se retoma tras cerrar la app, el navegador pide un toque ("Activar el cuenco final").
+  - **Recordatorios** (pedido del autor, diciembre 2026): un golpe de madera que pregunta si uno está consciente en ese momento. Apagados por defecto; se eligen en la misma pantalla, debajo de los minutos, un tipo por sesión: No, Al azar (cuántos) o Cada tanto (cada cuántos minutos). Lógica en `src/domain/recordatorios.ts`.
+    - Al azar: **nunca suenan en el primer 20 % de la sesión** (6 minutos en 30), porque al principio la mente recién se asienta y no tiene sentido preguntar si uno está distraído. El porcentaje está en un solo lugar: `COMIENZO_SIN_RECORDATORIOS`, en `src/domain/recordatorios.ts` (al cambiarlo, ajustar también los números de sus tests). TODO(contenido): el 20 % es un criterio provisorio, sin fuente (diciembre 2026); consultarlo con Lama Rinchen, que puede indicar otro.
+    - En el resto de la sesión se respeta una distancia mínima entre sí y con el final (la mitad de un reparto parejo, hasta 5 minutos, nunca menos de 1) y lo demás se sortea. Si no entran todos, suenan los que entran y la pantalla lo avisa antes de comenzar.
+    - La cantidad y el intervalo se eligen con botones − y + (`components/SelectorCantidad.tsx`), sin teclado: la cantidad de a 1; el intervalo de a 1 hasta 10 y después de a 5. El botón se apaga al llegar al tope de la sesión. El autor quiere que, de a poco, la app pida escribir menos; los minutos de la sesión siguen con el campo de número.
+    - Fijos: se cuentan desde el comienzo (el 20 % no se les aplica) y nunca coinciden con el cuenco final; si no dividen justo la sesión, el último tramo es más corto.
+    - Los recordatorios nunca impiden comenzar. Durante la sesión no se muestra cuándo suenan ni cuántos faltan.
+    - Los momentos ya sorteados van en `shineEnCurso.recordatoriosSeg` (opcional): recargar no los cambia. También la madera con la que empezó la sesión. No forman parte del registro de la sesión.
+  - **Un único juego de sonidos agendados** para toda la app (`src/audio/sonidosSesion.ts`): salir con "atrás" y volver no los duplica, y "Terminar antes" los cancela todos. Si iOS pausó el audio, al volver se agenda de nuevo lo que falta; los recordatorios que pasaron no suenan tarde.
   - "Terminar antes": guardar lo transcurrido (si es al menos 1 minuto), no guardar, o seguir.
   - La sesión pertenece al día en que empezó.
 - Aviso: en iPhone, si la app pasa a segundo plano el JavaScript se suspende y el cuenco final puede no sonar. Por eso la pantalla debe quedar encendida.
@@ -378,6 +387,7 @@ Tablas: `sesiones`, `conteos`, `ajustes`, `respaldos` (log de exportaciones) y `
 ### 8.4 Audio
 
 - **Cuenco sintetizado** con Web Audio (`src/audio/cuenco.ts`): parciales inarmónicos con batido y decaimiento lento (pico 0,45, se apaga en unos 20 s). Un golpe al comenzar, tres al terminar. Sin archivos ni licencias. Si más adelante se usa una grabación, va en `public/audio/` con su licencia en `public/audio/LICENCIAS.md`.
+- **Madera sintetizada** (`src/audio/madera.ts`), siempre un golpe. Tres a elección en Ajustes ("Madera de los recordatorios", suena al tocarla): grave (650 Hz), media (1.000 Hz, por defecto) y aguda (2.400 Hz, la más parecida a unas claves; con la edad se pierden primero los agudos). El cuenco queda solo para comenzar y terminar.
 - Un único `AudioContext` para toda la app (`src/audio/contexto.ts`).
 - El audio en iOS solo se habilita tras un toque del usuario: desbloquear el contexto de audio en el toque de "Comenzar".
 - En iOS, el interruptor de silencio puede silenciar Web Audio: usar `navigator.audioSession.type = 'playback'` cuando exista y probar con el interruptor activado.

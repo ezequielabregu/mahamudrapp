@@ -74,6 +74,15 @@ describe('leerCopia', () => {
     expect(r.copia.descartados).toBe(4);
   });
 
+  it('los recordatorios elegidos viajan en la copia, como cualquier ajuste', () => {
+    const ajustes = [
+      { clave: 'recordatoriosShine', valor: 'fijos', actualizadoEn: '' },
+      { clave: 'recordatoriosCadaMin', valor: 5, actualizadoEn: '' },
+    ];
+    const r = leerCopia(copia({ ajustes }));
+    expect(r.ok && r.copia.ajustes).toEqual(ajustes);
+  });
+
   it('nunca importa el id de dispositivo, una sesión en curso ni las novedades vistas', () => {
     const r = leerCopia(
       copia({

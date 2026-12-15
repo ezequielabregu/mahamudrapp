@@ -316,6 +316,73 @@ describe('repositorio', () => {
     expect(await repo.shineEnCurso()).toBeNull();
   });
 
+  it('los recordatorios están apagados por defecto y un valor desconocido vuelve al de por defecto', async () => {
+    const { db, repo } = nuevoRepo();
+    const porDefecto = {
+      recordatoriosShine: 'no',
+      recordatoriosCantidad: 3,
+      recordatoriosCadaMin: 10,
+      recordatoriosMadera: 'media',
+    };
+    expect(await repo.leerPreferencias()).toMatchObject(porDefecto);
+    await db.ajustes.bulkPut([
+      { clave: 'recordatoriosShine', valor: 'campana', actualizadoEn: '' },
+      { clave: 'recordatoriosCantidad', valor: 0, actualizadoEn: '' },
+      { clave: 'recordatoriosCadaMin', valor: '10', actualizadoEn: '' },
+      { clave: 'recordatoriosMadera', valor: 'bambú', actualizadoEn: '' },
+    ]);
+    expect(await repo.leerPreferencias()).toMatchObject(porDefecto);
+  });
+
+  it('los recordatorios se guardan con la sesión en curso, y la elección queda para la próxima', async () => {
+    const { db, repo } = nuevoRepo();
+    const iniciada = await repo.iniciarShine(30, { tipo: 'azar', cantidad: 4, cadaMin: 10 });
+    expect(iniciada.recordatoriosSeg).toHaveLength(4);
+    expect(await repo.shineEnCurso()).toEqual(iniciada);
+    expect(await repo.leerPreferencias()).toMatchObject({
+      recordatoriosShine: 'azar',
+      recordatoriosCantidad: 4,
+    });
+
+    // No forman parte del registro de práctica.
+    reloj = new Date(reloj.getTime() + 30 * 60_000);
+    await repo.cerrarShine(true);
+    const [sesion] = await db.sesiones.toArray();
+    expect(sesion).toMatchObject({ tipo: 'shine', duracionSeg: 1800 });
+    expect(sesion).not.toHaveProperty('recordatoriosSeg');
+
+    await repo.iniciarShine(30, { tipo: 'fijos', cantidad: 4, cadaMin: 10 });
+    expect((await repo.shineEnCurso())?.recordatoriosSeg).toEqual([600, 1200]);
+    await repo.iniciarShine(30, { tipo: 'no', cantidad: 4, cadaMin: 10 });
+    expect(await repo.shineEnCurso()).not.toHaveProperty('recordatoriosSeg');
+  });
+
+  it('la madera elegida queda fija durante la sesión, y si está dañada vale la media', async () => {
+    const { db, repo } = nuevoRepo();
+    await repo.guardarPreferencia('recordatoriosMadera', 'aguda');
+    const iniciada = await repo.iniciarShine(30, { tipo: 'fijos', cantidad: 3, cadaMin: 10 });
+    await repo.guardarPreferencia('recordatoriosMadera', 'grave');
+    expect((await repo.shineEnCurso())?.madera).toBe('aguda');
+
+    await db.ajustes.put({ clave: 'shineEnCurso', valor: { ...iniciada, madera: 7 }, actualizadoEn: '' });
+    expect(await repo.shineEnCurso()).toEqual({ ...iniciada, madera: 'media' });
+  });
+
+  it('una sesión en curso sin recordatorios (versión anterior) o con recordatorios dañados sigue', async () => {
+    const { db, repo } = nuevoRepo();
+    const valor = { inicioMs: reloj.getTime(), duracionSeg: 1800, fechaLocal: '2026-10-18' };
+    await db.ajustes.put({ clave: 'shineEnCurso', valor, actualizadoEn: '' });
+    expect(await repo.shineEnCurso()).toEqual(valor);
+    for (const recordatoriosSeg of ['x', [600, null], {}]) {
+      await db.ajustes.put({
+        clave: 'shineEnCurso',
+        valor: { ...valor, recordatoriosSeg },
+        actualizadoEn: '',
+      });
+      expect(await repo.shineEnCurso()).toEqual(valor);
+    }
+  });
+
   it('terminar antes guarda lo transcurrido, o nada si fue menos de un minuto o se descarta', async () => {
     const { db, repo } = nuevoRepo();
     await repo.iniciarShine(30);

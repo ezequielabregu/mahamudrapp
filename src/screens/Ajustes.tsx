@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
+import { sonarMadera } from '../audio/madera';
 import { claseCampoFecha, claseOpcion, clasesBoton } from '../components/estilos';
 import { GrupoSeccion } from '../components/GrupoSeccion';
 import { Pantalla } from '../components/Pantalla';
@@ -10,6 +11,7 @@ import { esFechaValida } from '../domain/fechas';
 import { contar, formatearFechaCorta, haceCuanto } from '../domain/formato';
 import { novedades, ultimaFecha } from '../domain/novedades';
 import { programa } from '../domain/programa';
+import type { Madera } from '../domain/recordatorios';
 import { useHoy } from '../hooks/useHoy';
 import { useInstalacion } from '../hooks/useInstalacion';
 import { usePreferencias } from '../hooks/usePreferencias';
@@ -28,6 +30,12 @@ const ESCALAS: { id: EscalaTexto; titulo: string }[] = [
   { id: 'normal', titulo: 'Normal' },
   { id: 'grande', titulo: 'Grande' },
   { id: 'muy-grande', titulo: 'Muy grande' },
+];
+
+const MADERAS: { id: Madera; titulo: string }[] = [
+  { id: 'grave', titulo: 'Grave' },
+  { id: 'media', titulo: 'Media' },
+  { id: 'aguda', titulo: 'Aguda' },
 ];
 
 export function Ajustes() {
@@ -184,6 +192,29 @@ function FormularioAjustes({ prefs }: { prefs: Preferencias }) {
                   className="size-6 accent-acento"
                 />
                 {valor ? 'Sí, un sonido suave en cada toque' : 'No, en silencio'}
+              </label>
+            ))}
+          </fieldset>
+        </Seccion>
+
+        <Seccion titulo="Madera de los recordatorios">
+          <p className="text-tenue">
+            Suena en Shiné, si activás los recordatorios. Tocá una para escucharla.
+          </p>
+          <fieldset className="space-y-2">
+            <legend className="sr-only">Madera de los recordatorios</legend>
+            {MADERAS.map((m) => (
+              <label key={m.id} className={claseOpcion}>
+                {/* El sonido va en onClick: así también suena al tocar la que ya está elegida. */}
+                <input
+                  type="radio"
+                  name="madera"
+                  checked={prefs.recordatoriosMadera === m.id}
+                  onChange={() => repositorio.guardarPreferencia('recordatoriosMadera', m.id)}
+                  onClick={() => sonarMadera(m.id)}
+                  className="size-6 accent-acento"
+                />
+                {m.titulo}
               </label>
             ))}
           </fieldset>

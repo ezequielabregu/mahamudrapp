@@ -1,21 +1,25 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import {
-  agendarCuencoFinal,
-  asegurarCuencoFinal,
-  audioHabilitado,
-  sonarCuencoInicio,
-  type CuencoAgendado,
-} from '../audio/cuenco';
 import { obtenerContexto } from '../audio/contexto';
+import { sonarCuencoInicio } from '../audio/cuenco';
+import { sonarMadera } from '../audio/madera';
+import { cancelarSonidos, mantenerSonidos, terminarSonidos } from '../audio/sonidosSesion';
 import { AnilloReloj } from '../components/AnilloReloj';
-import { claseCampoNumero, clasesBoton } from '../components/estilos';
+import { claseCampoNumero, clasePildora, clasesBoton } from '../components/estilos';
 import { Lungta } from '../components/Lungta';
+import { SelectorCantidad } from '../components/SelectorCantidad';
 import { repositorio, type ShineEnCurso } from '../db/repositorio';
 import { infoDelDia } from '../domain/calendario';
 import { formatearMinutos } from '../domain/formato';
 import { programa } from '../domain/programa';
+import {
+  pasosDeCantidad,
+  pasosDeIntervalo,
+  resumenRecordatorios,
+  type ConfigRecordatorios,
+  type TipoRecordatorios,
+} from '../domain/recordatorios';
 import { guiaShine, textoPagina } from '../domain/sesiones';
 import {
   estadoTemporizador,
@@ -29,8 +33,11 @@ import { useHoy } from '../hooks/useHoy';
 import { usePantallaEncendida } from '../hooks/usePantallaEncendida';
 import { usePreferencias } from '../hooks/usePreferencias';
 
-/** Si se vuelve a la app más tarde que esto después del final, el cuenco ya no suena. */
-const TOLERANCIA_CUENCO_MS = 60_000;
+const TIPOS_DE_RECORDATORIOS: { id: TipoRecordatorios; titulo: string }[] = [
+  { id: 'no', titulo: 'No' },
+  { id: 'azar', titulo: 'Al azar' },
+  { id: 'fijos', titulo: 'Cada tanto' },
+];
 
 type Fin = { duracionSeg: number; guardada: boolean };
 
@@ -67,10 +74,22 @@ function Preparar() {
   const prefs = usePreferencias();
   // Como texto, igual que en Registrar: guardado como número, al borrar quedaba "0" y al escribir, "030".
   const [minutos, setMinutos] = useState<string | null>(null);
+  const [tipoElegido, setTipo] = useState<TipoRecordatorios | null>(null);
+  const [cantidad, setCantidad] = useState<number | null>(null);
+  const [cadaMin, setCadaMin] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   if (!prefs) return null;
   const elegidos = minutos ?? String(prefs.minutosShine);
   const info = infoDelDia(hoy, prefs.fechaInicio, programa);
+
+  const tipo = tipoElegido ?? prefs.recordatoriosShine;
+  const recordatorios: ConfigRecordatorios = {
+    tipo,
+    cantidad: cantidad ?? prefs.recordatoriosCantidad,
+    cadaMin: cadaMin ?? prefs.recordatoriosCadaMin,
+  };
+  // Mientras el campo de minutos está vacío o a medio escribir, los topes son los de la última sesión.
+  const minutosSesion = minutosValidos(Number(elegidos)) ? Number(elegidos) : prefs.minutosShine;
 
   async function comenzar() {
     const n = Number(elegidos);
@@ -82,7 +101,7 @@ function Preparar() {
     // Primero el sonido, todavía dentro del toque: en iOS es lo que habilita el audio.
     sonarCuencoInicio();
     try {
-      await repositorio.iniciarShine(n);
+      await repositorio.iniciarShine(n, recordatorios);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo comenzar.');
     }
@@ -92,7 +111,11 @@ function Preparar() {
     <>
       <header className="flex items-center justify-between gap-3">
         <h1 className="text-[2rem] leading-tight font-semibold">Shiné</h1>
-        <Link to="/" className={`${clasesBoton('secundario', 'w-auto')} shrink-0 whitespace-nowrap`}>
+        {/* En teléfonos angostos con letra muy grande se achica: si no, sobresalía de la pantalla. */}
+        <Link
+          to="/"
+          className={`${clasesBoton('secundario', 'w-auto')} shrink-0 whitespace-nowrap max-[359px]:min-h-[max(48px,min(3rem,17vw))] max-[359px]:px-[min(1.5rem,8vw)] max-[359px]:text-[min(1rem,5.65vw)]`}
+        >
           Volver
         </Link>
       </header>
@@ -125,6 +148,67 @@ function Preparar() {
         />
       </section>
 
+      <section className="space-y-3">
+        <h2 id="titulo-recordatorios" className="text-xl font-semibold">
+          Recordatorios
+        </h2>
+        <p className="text-tenue">Un sonido de madera para notar si estás presente.</p>
+        <div role="group" aria-labelledby="titulo-recordatorios" className="flex flex-wrap gap-2">
+          {TIPOS_DE_RECORDATORIOS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              aria-pressed={tipo === t.id}
+              className={clasePildora(tipo === t.id)}
+              onClick={() => {
+                setTipo(t.id);
+                setError(null);
+              }}
+            >
+              {t.titulo}
+            </button>
+          ))}
+        </div>
+        {tipo !== 'no' && (
+          <>
+            <p id="pregunta-recordatorios" className="font-semibold">
+              {tipo === 'azar' ? '¿Cuántos?' : '¿Cada cuántos minutos?'}
+            </p>
+            {tipo === 'azar' ? (
+              <SelectorCantidad
+                key="azar"
+                etiquetadoPor="pregunta-recordatorios"
+                valor={recordatorios.cantidad}
+                {...pasosDeCantidad(recordatorios.cantidad, minutosSesion * 60)}
+                nombreMenos="Un recordatorio menos"
+                nombreMas="Un recordatorio más"
+                alElegir={setCantidad}
+              />
+            ) : (
+              <SelectorCantidad
+                key="fijos"
+                etiquetadoPor="pregunta-recordatorios"
+                valor={recordatorios.cadaMin}
+                {...pasosDeIntervalo(recordatorios.cadaMin, minutosSesion * 60)}
+                nombreMenos="Menos minutos"
+                nombreMas="Más minutos"
+                alElegir={setCadaMin}
+              />
+            )}
+            {minutosValidos(Number(elegidos)) && (
+              <p role="status">{resumenRecordatorios(recordatorios, minutosSesion)}</p>
+            )}
+            <button
+              type="button"
+              className={clasesBoton()}
+              onClick={() => sonarMadera(prefs.recordatoriosMadera)}
+            >
+              Escuchar el sonido
+            </button>
+          </>
+        )}
+      </section>
+
       <div className="mt-auto space-y-3">
         {error && (
           <p role="alert" className="font-semibold">
@@ -151,51 +235,44 @@ function EnCurso({ enCurso, alTerminar }: { enCurso: ShineEnCurso; alTerminar: (
   const navigate = useNavigate();
   const [ahora, setAhora] = useState(() => Date.now());
   const [confirmando, setConfirmando] = useState(false);
-  const [sonidoPendiente, setSonidoPendiente] = useState(() => !audioHabilitado());
-  const agendado = useRef<CuencoAgendado | null>(null);
+  const [sonidoPendiente, setSonidoPendiente] = useState(false);
   const cerrando = useRef(false);
-  const finMs = enCurso.inicioMs + enCurso.duracionSeg * 1000;
   const estado = estadoTemporizador(enCurso.inicioMs, enCurso.duracionSeg, ahora);
 
-  // El reloj se redibuja con la hora real; nunca se cuentan ticks.
+  // El reloj se redibuja con la hora real; nunca se cuentan ticks. De paso se agendan los sonidos que
+  // falten: si la sesión se retomó tras cerrar la app, el navegador pide un toque antes. Salir de la
+  // pantalla no los cancela: la sesión sigue y suenan igual.
   useEffect(() => {
-    const intervalo = setInterval(() => setAhora(Date.now()), 250);
-    const alVolver = () => setAhora(Date.now());
+    const actualizar = () => {
+      setAhora(Date.now());
+      setSonidoPendiente(!mantenerSonidos(enCurso));
+    };
+    const alVolver = () => {
+      if (document.visibilityState === 'visible') obtenerContexto();
+      setAhora(Date.now());
+    };
+    obtenerContexto();
+    const intervalo = setInterval(actualizar, 250);
     document.addEventListener('visibilitychange', alVolver);
     return () => {
       clearInterval(intervalo);
       document.removeEventListener('visibilitychange', alVolver);
     };
-  }, []);
-
-  // Agenda el cuenco final. Si la sesión se retomó tras cerrar la app, el navegador pide un toque antes.
-  // Salir de la pantalla no cancela el cuenco: la sesión sigue y el final suena igual.
-  useEffect(() => {
-    if (agendado.current || Date.now() >= finMs || !audioHabilitado()) return;
-    agendado.current = agendarCuencoFinal((finMs - Date.now()) / 1000);
-  }, [finMs]);
+  }, [enCurso]);
 
   // Al cumplirse el tiempo: cuenco (si no se vuelve demasiado tarde) y registro automático.
   useEffect(() => {
     if (!estado.terminado || cerrando.current) return;
     cerrando.current = true;
-    if (document.visibilityState === 'visible' && Date.now() - finMs < TOLERANCIA_CUENCO_MS) {
-      asegurarCuencoFinal(agendado.current);
-    }
+    terminarSonidos(enCurso);
     // Se avisa antes de cerrar en la base, para no mostrar un instante la pantalla de preparar.
     alTerminar({ duracionSeg: enCurso.duracionSeg, guardada: true });
     void repositorio.cerrarShine(true);
-  }, [estado.terminado, finMs, enCurso.duracionSeg, alTerminar]);
-
-  function activarSonido() {
-    obtenerContexto();
-    agendado.current = agendarCuencoFinal((finMs - Date.now()) / 1000);
-    setSonidoPendiente(false);
-  }
+  }, [estado.terminado, enCurso, alTerminar]);
 
   async function terminarAntes(guardar: boolean) {
     cerrando.current = true;
-    agendado.current?.cancelar();
+    cancelarSonidos(enCurso);
     if (guardar) {
       alTerminar({ duracionSeg: estado.transcurridoSeg, guardada: true });
       await repositorio.cerrarShine(true);
@@ -246,8 +323,10 @@ function EnCurso({ enCurso, alTerminar }: { enCurso: ShineEnCurso; alTerminar: (
         </p>
       </div>
       {sonidoPendiente && (
-        <button type="button" className={clasesBoton('principal')} onClick={activarSonido}>
-          Activar el cuenco final
+        <button type="button" className={clasesBoton('principal')} onClick={obtenerContexto}>
+          {enCurso.recordatoriosSeg?.some((s) => s > estado.transcurridoSeg)
+            ? 'Activar los sonidos'
+            : 'Activar el cuenco final'}
         </button>
       )}
       <button type="button" className={clasesBoton()} onClick={() => setConfirmando(true)}>

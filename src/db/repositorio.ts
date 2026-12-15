@@ -5,6 +5,16 @@ import { borradorComoConteo, idConteoDeBorrador, type CopiaLeida } from '../back
 import { infoDelDia } from '../domain/calendario';
 import { esCantidadValida } from '../domain/conteos';
 import { diaDeSemana, esFechaValida, fechaLocalDe } from '../domain/fechas';
+import {
+  esMadera,
+  esTipoRecordatorios,
+  MADERA_POR_DEFECTO,
+  momentosDeRecordatorios,
+  numeroDeRecordatoriosValido,
+  type ConfigRecordatorios,
+  type Madera,
+  type TipoRecordatorios,
+} from '../domain/recordatorios';
 import { estadoTemporizador, minutosValidos, SEGUNDOS_MINIMOS_PARA_GUARDAR } from '../domain/temporizador';
 import { programa, type CompromisoId, type NumeroNivel, type Practica } from '../domain/programa';
 import { nuevoId } from './ids';
@@ -35,6 +45,11 @@ export interface Preferencias {
   apariencia: Apariencia;
   /** Duración elegida para el temporizador de Shiné. */
   minutosShine: number;
+  /** Recordatorios del temporizador de Shiné: ninguno, al azar o cada tantos minutos. */
+  recordatoriosShine: TipoRecordatorios;
+  recordatoriosCantidad: number;
+  recordatoriosCadaMin: number;
+  recordatoriosMadera: Madera;
 }
 
 export const PREFERENCIAS_POR_DEFECTO: Preferencias = {
@@ -46,6 +61,10 @@ export const PREFERENCIAS_POR_DEFECTO: Preferencias = {
   // Oscura por defecto: para meditar no se busca una pantalla luminosa.
   apariencia: 'oscura',
   minutosShine: programa.minutosMeditacionDiaria,
+  recordatoriosShine: 'no',
+  recordatoriosCantidad: 3,
+  recordatoriosCadaMin: 10,
+  recordatoriosMadera: MADERA_POR_DEFECTO,
 };
 
 /** Sesión de Shiné con temporizador, mientras transcurre. Se guarda en ajustes (no es un registro de práctica). */
@@ -54,6 +73,11 @@ export interface ShineEnCurso {
   duracionSeg: number;
   /** Día al que pertenece: el del comienzo. */
   fechaLocal: string;
+  /** Cuándo suenan los recordatorios, en segundos desde el comienzo. Ya sorteados, para que recargar
+   * la app no los cambie. Falta si no hay, o si la sesión empezó en una versión anterior. */
+  recordatoriosSeg?: number[];
+  /** La madera elegida al comenzar, para que no cambie a mitad de sesión. Falta si no hay recordatorios. */
+  madera?: Madera;
 }
 
 export interface ResumenImportacion {
@@ -128,6 +152,12 @@ export function crearRepositorio(db: BaseMahamudra, ahora: () => Date = () => ne
     if (!APARIENCIAS_VALIDAS.includes(prefs.apariencia))
       prefs.apariencia = PREFERENCIAS_POR_DEFECTO.apariencia;
     if (!minutosValidos(prefs.minutosShine)) prefs.minutosShine = PREFERENCIAS_POR_DEFECTO.minutosShine;
+    if (!esTipoRecordatorios(prefs.recordatoriosShine))
+      prefs.recordatoriosShine = PREFERENCIAS_POR_DEFECTO.recordatoriosShine;
+    for (const clave of ['recordatoriosCantidad', 'recordatoriosCadaMin'] as const) {
+      if (!numeroDeRecordatoriosValido(prefs[clave])) prefs[clave] = PREFERENCIAS_POR_DEFECTO[clave];
+    }
+    if (!esMadera(prefs.recordatoriosMadera)) prefs.recordatoriosMadera = MADERA_POR_DEFECTO;
     return prefs;
   }
 
@@ -326,17 +356,29 @@ export function crearRepositorio(db: BaseMahamudra, ahora: () => Date = () => ne
     ) {
       return null;
     }
-    return v as ShineEnCurso;
+    // Unos recordatorios dañados nunca invalidan la sesión: sigue sin ellos, o con la madera de por defecto.
+    const { recordatoriosSeg, madera, ...sesion } = v as ShineEnCurso;
+    if (!Array.isArray(recordatoriosSeg) || !recordatoriosSeg.every(Number.isFinite)) return sesion;
+    return { ...sesion, recordatoriosSeg, madera: esMadera(madera) ? madera : MADERA_POR_DEFECTO };
   }
 
   /** Empieza una sesión con temporizador. Si había otra sin cerrar, la reemplaza. */
-  async function iniciarShine(minutos: number): Promise<ShineEnCurso> {
+  async function iniciarShine(minutos: number, recordatorios?: ConfigRecordatorios): Promise<ShineEnCurso> {
     if (!minutosValidos(minutos)) throw new Error('La duración no es válida.');
+    if (
+      recordatorios &&
+      ![recordatorios.cantidad, recordatorios.cadaMin].every(numeroDeRecordatoriosValido)
+    ) {
+      throw new Error('Los recordatorios no son válidos.');
+    }
+    const recordatoriosSeg = recordatorios ? momentosDeRecordatorios(recordatorios, minutos * 60) : [];
+    const { recordatoriosMadera: madera } = await leerPreferencias();
     const momento = ahora();
     const enCurso: ShineEnCurso = {
       inicioMs: momento.getTime(),
       duracionSeg: minutos * 60,
       fechaLocal: hoy(),
+      ...(recordatoriosSeg.length > 0 && { recordatoriosSeg, madera }),
     };
     await db.ajustes.put({
       clave: CLAVE_SHINE_EN_CURSO,
@@ -344,6 +386,11 @@ export function crearRepositorio(db: BaseMahamudra, ahora: () => Date = () => ne
       actualizadoEn: momento.toISOString(),
     });
     await guardarPreferencia('minutosShine', minutos);
+    if (recordatorios) {
+      await guardarPreferencia('recordatoriosShine', recordatorios.tipo);
+      await guardarPreferencia('recordatoriosCantidad', recordatorios.cantidad);
+      await guardarPreferencia('recordatoriosCadaMin', recordatorios.cadaMin);
+    }
     return enCurso;
   }
 
