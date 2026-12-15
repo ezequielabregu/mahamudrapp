@@ -1,7 +1,7 @@
 // Única puerta de lectura y escritura a la base. Los registros de práctica (sesiones y
 // conteos) solo se agregan: acá no hay ningún update ni delete sobre ellos.
 
-import { borradorComoConteo, type CopiaLeida } from '../backup/importar';
+import { borradorComoConteo, idConteoDeBorrador, type CopiaLeida } from '../backup/importar';
 import { infoDelDia } from '../domain/calendario';
 import { esCantidadValida } from '../domain/conteos';
 import { diaDeSemana, esFechaValida, fechaLocalDe } from '../domain/fechas';
@@ -235,19 +235,40 @@ export function crearRepositorio(db: BaseMahamudra, ahora: () => Date = () => ne
     });
   }
 
+  /**
+   * Guarda el borrador como conteo, con el mismo id que le daría la restauración de una copia
+   * (idConteoDeBorrador): así restaurar en este teléfono una copia hecha antes de terminar no lo
+   * duplica.
+   */
   async function consolidar(borrador: Borrador, id: string): Promise<number> {
     const total = totalBorrador(borrador);
-    if (total > 0) {
-      await db.conteos.add({
-        id: nuevoId(),
-        practica: borrador.practica,
-        cantidad: total,
-        origen: 'contador',
-        fechaLocal: borrador.fechaLocal,
-        creadoEn: ahora().toISOString(),
-        dispositivoId: id,
-        version: VERSION_ESQUEMA,
-      });
+    const idConteo = idConteoDeBorrador(borrador);
+    const base = {
+      practica: borrador.practica,
+      fechaLocal: borrador.fechaLocal,
+      creadoEn: ahora().toISOString(),
+      dispositivoId: id,
+      version: VERSION_ESQUEMA,
+    };
+    const yaImportado = await db.conteos.get(idConteo);
+    if (!yaImportado) {
+      if (total > 0) await db.conteos.add({ ...base, id: idConteo, cantidad: total, origen: 'contador' });
+    } else {
+      // Antes de este arreglo, restaurar una copia en el mismo teléfono guardaba este conteo (con lo
+      // que llevaba la copia) y dejaba el borrador abierto. Se guarda solo la diferencia, para que el
+      // total quede en lo que dice el borrador.
+      const diferencia = total - yaImportado.cantidad;
+      if (diferencia > 0) {
+        await db.conteos.add({ ...base, id: nuevoId(), cantidad: diferencia, origen: 'contador' });
+      } else if (diferencia < 0) {
+        await db.conteos.add({
+          ...base,
+          id: nuevoId(),
+          cantidad: diferencia,
+          origen: 'correccion',
+          corrigeId: idConteo,
+        });
+      }
     }
     await db.borradores.delete(borrador.practica);
     return total;
@@ -407,14 +428,19 @@ export function crearRepositorio(db: BaseMahamudra, ahora: () => Date = () => ne
       ...copia.conteos,
       ...copia.borradores.flatMap((b) => borradorComoConteo(b, id) ?? []),
     ];
-    const [sesionesLocales, conteosLocales, ajustesLocales, respaldosLocales] = await Promise.all([
-      db.sesiones.bulkGet(copia.sesiones.map((s) => s.id)),
-      db.conteos.bulkGet(conteosDeLaCopia.map((c) => c.id)),
-      db.ajustes.bulkGet(copia.ajustes.map((a) => a.clave)),
-      db.respaldos.bulkGet(copia.respaldos.map((r) => r.id)),
-    ]);
+    const [sesionesLocales, conteosLocales, ajustesLocales, respaldosLocales, borradoresLocales] =
+      await Promise.all([
+        db.sesiones.bulkGet(copia.sesiones.map((s) => s.id)),
+        db.conteos.bulkGet(conteosDeLaCopia.map((c) => c.id)),
+        db.ajustes.bulkGet(copia.ajustes.map((a) => a.clave)),
+        db.respaldos.bulkGet(copia.respaldos.map((r) => r.id)),
+        db.borradores.toArray(),
+      ]);
+    // Si en este teléfono sigue abierto el mismo conteo que la copia tenía sin terminar, manda el de
+    // acá: al terminarlo se guarda con ese id. Convertir el de la copia lo contaría dos veces.
+    const abiertos = new Set(borradoresLocales.map(idConteoDeBorrador));
     const sesiones = copia.sesiones.filter((_, i) => !sesionesLocales[i]);
-    const conteos = conteosDeLaCopia.filter((_, i) => !conteosLocales[i]);
+    const conteos = conteosDeLaCopia.filter((c, i) => !conteosLocales[i] && !abiertos.has(c.id));
     const ajustes = copia.ajustes.filter((_, i) => !ajustesLocales[i]);
     const respaldos = copia.respaldos.filter((_, i) => !respaldosLocales[i]);
     const resumen: ResumenImportacion = {
@@ -434,14 +460,18 @@ export function crearRepositorio(db: BaseMahamudra, ahora: () => Date = () => ne
    */
   async function importarCopia(copia: CopiaLeida): Promise<ResumenImportacion> {
     await dispositivoId();
-    return db.transaction('rw', [db.sesiones, db.conteos, db.ajustes, db.respaldos], async () => {
-      const plan = await planificarImportacion(copia);
-      await db.sesiones.bulkAdd(plan.sesiones);
-      await db.conteos.bulkAdd(plan.conteos);
-      await db.ajustes.bulkAdd(plan.ajustes);
-      await db.respaldos.bulkAdd(plan.respaldos);
-      return plan.resumen;
-    });
+    return db.transaction(
+      'rw',
+      [db.sesiones, db.conteos, db.ajustes, db.respaldos, db.borradores],
+      async () => {
+        const plan = await planificarImportacion(copia);
+        await db.sesiones.bulkAdd(plan.sesiones);
+        await db.conteos.bulkAdd(plan.conteos);
+        await db.ajustes.bulkAdd(plan.ajustes);
+        await db.respaldos.bulkAdd(plan.respaldos);
+        return plan.resumen;
+      },
+    );
   }
 
   async function registrarRespaldo(metodo: Respaldo['metodo'], registros: number): Promise<void> {

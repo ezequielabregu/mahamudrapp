@@ -133,14 +133,23 @@ export function leerCopia(texto: string): ResultadoLectura {
 }
 
 /**
+ * Id del conteo que sale de un borrador: la práctica y el momento en que empezó. Lo usan el contador
+ * al terminar y la restauración de una copia, así el mismo conteo nunca se guarda dos veces.
+ */
+export function idConteoDeBorrador(borrador: Pick<Borrador, 'practica' | 'iniciadoEn'>): string {
+  return `borrador-${borrador.practica}-${borrador.iniciadoEn}`;
+}
+
+/**
  * Un conteo que había quedado sin terminar en la copia se importa como conteo terminado de su día.
- * El id sale de la práctica y el momento de inicio, así importar dos veces no lo duplica.
+ * Con el mismo id que le da el contador al terminar: importar dos veces, o restaurar en el mismo
+ * teléfono un conteo que ya se terminó, no lo duplica.
  */
 export function borradorComoConteo(borrador: Borrador, dispositivoId: string): Conteo | null {
   const cantidad = borrador.pasos.reduce((a, b) => a + b, 0);
   if (cantidad <= 0) return null;
   return {
-    id: `borrador-${borrador.practica}-${borrador.iniciadoEn}`,
+    id: idConteoDeBorrador(borrador),
     practica: borrador.practica,
     cantidad,
     origen: 'importacion',

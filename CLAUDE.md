@@ -273,7 +273,7 @@ Principio: **append-only**. Nunca `update` ni `delete` sobre registros de práct
 
 **Única excepción: `borrarRegistros()`** (botón al final de Ajustes, pedido por el autor). Borra sesiones, conteos, borradores y el log de copias, y conserva los ajustes. Resguardos: el repositorio la rechaza si no hay una copia de seguridad **hecha ese mismo día**, y la pantalla pide una confirmación que dice cuántos registros se borran. Lo borrado se recupera restaurando la copia de ese día.
 
-Todo registro lleva: `id` (UUID), `creadoEn` (ISO con zona), `fechaLocal` (`YYYY-MM-DD` según la zona del dispositivo, define a qué día pertenece), `dispositivoId`, `version` (del esquema).
+Todo registro lleva: `id` (UUID; los conteos del contador, `borrador-<práctica>-<iniciadoEn>`, ver Borradores), `creadoEn` (ISO con zona), `fechaLocal` (`YYYY-MM-DD` según la zona del dispositivo, define a qué día pertenece), `dispositivoId`, `version` (del esquema).
 
 La definición vigente está en `src/db/schema.ts`; resumen:
 
@@ -326,7 +326,7 @@ interface Borrador {        // conteo en curso, NO es registro de práctica
 
 Tablas: `sesiones`, `conteos`, `ajustes`, `respaldos` (log de exportaciones) y `borradores`. Índices: `fechaLocal`, `practica`, `[practica+fechaLocal]`, `[tipo+fechaLocal]`.
 
-- **Borradores:** el contador escribe cada toque en `borradores` (así un corte de batería no pierde nada) y al tocar "Terminar" lo consolida en **un solo** `Conteo` dentro de una transacción. Si el borrador quedó de otro día, se guarda en su día antes de seguir sumando. Es la única tabla, junto con `ajustes`, que se modifica.
+- **Borradores:** el contador escribe cada toque en `borradores` (así un corte de batería no pierde nada) y al tocar "Terminar" lo consolida en **un solo** `Conteo` dentro de una transacción. Si el borrador quedó de otro día, se guarda en su día antes de seguir sumando. Ese conteo lleva el id `borrador-<práctica>-<iniciadoEn>` (`idConteoDeBorrador`), el mismo que le da la restauración a un borrador de una copia: así restaurar en el mismo teléfono una copia hecha antes de terminar no cuenta dos veces (bug corregido en diciembre 2026). Si ese id ya existe (un teléfono que restauró antes del arreglo con el borrador abierto), se guarda solo la diferencia, como conteo o como corrección. Es la única tabla, junto con `ajustes`, que se modifica.
 
 - Cambios de esquema solo con nueva `version()` de Dexie y migración probada. Nunca romper datos existentes.
 - Al iniciar, llamar `navigator.storage.persist()` y mostrar en Ajustes si fue concedido.
@@ -415,7 +415,7 @@ Elegante y moderno, inspirado en la tradición tibetana sin caer en el kitsch. L
 ### 9.2 Respaldo, etapa 1 (manual)
 
 - **Exportar:** JSON completo (todas las tablas, con versión de esquema) y CSV de sesiones y conteos para análisis. Usar la Web Share API para enviarlo (WhatsApp, mail, Archivos, iCloud Drive) y descarga directa como alternativa.
-- **Importar** (hecho, `src/backup/importar.ts` + `importarCopia` en el repositorio; en Ajustes → Copia de seguridad → "Restaurar una copia"): valida el JSON (rechaza archivos ajenos y copias de versiones más nuevas, descarta y cuenta registros dañados), fusiona por `id` (nunca duplica ni sobrescribe) y muestra un resumen antes de confirmar. Ajustes: solo los que el teléfono no tiene elegidos; nunca `dispositivoId` ni `shineEnCurso`. Un conteo sin terminar de la copia entra como conteo de su día, con id estable.
+- **Importar** (hecho, `src/backup/importar.ts` + `importarCopia` en el repositorio; en Ajustes → Copia de seguridad → "Restaurar una copia"): valida el JSON (rechaza archivos ajenos y copias de versiones más nuevas, descarta y cuenta registros dañados), fusiona por `id` (nunca duplica ni sobrescribe) y muestra un resumen antes de confirmar. Ajustes: solo los que el teléfono no tiene elegidos; nunca `dispositivoId`, `shineEnCurso` ni `novedadesVistas`. Un conteo sin terminar de la copia entra como conteo de su día, con el mismo id que le da el contador al terminar; no entra si en el teléfono sigue abierto ese mismo borrador (manda el de acá).
 - Recordatorio dentro de la app si pasaron más de 7 días sin copia. Registrar cada exportación en `respaldos`.
 
 ### 9.3 Respaldo, etapa 2 (Google Drive automático, opcional)

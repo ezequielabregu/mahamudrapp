@@ -1,8 +1,9 @@
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it } from 'vitest';
-import { leerCopia } from '../backup/importar';
+import { idConteoDeBorrador, leerCopia } from '../backup/importar';
 import { crearRepositorio } from './repositorio';
 import { BaseMahamudra } from './schema';
+import type { Practica } from '../domain/programa';
 
 // Cada test usa su propia base en memoria (fake-indexeddb): nunca toca la base real.
 const abiertas: BaseMahamudra[] = [];
@@ -112,6 +113,117 @@ describe('repositorio', () => {
     const conteos = await db.conteos.toArray();
     expect(conteos).toEqual([expect.objectContaining({ cantidad: 10, fechaLocal: '2026-10-18' })]);
     expect(await repo.borrador('postraciones')).toMatchObject({ fechaLocal: '2026-10-19', pasos: [1] });
+  });
+
+  it('al terminar, el conteo lleva el id estable del borrador (también si quedó de ayer)', async () => {
+    const { db, repo } = nuevoRepo();
+    await repo.sumarAlBorrador('postraciones', 10);
+    const deAyer = await repo.borrador('postraciones');
+    reloj = new Date(2026, 9, 19, 7, 0);
+    await repo.sumarAlBorrador('postraciones', 3);
+    const deHoy = await repo.borrador('postraciones');
+    await repo.guardarBorrador('postraciones');
+    expect((await db.conteos.toArray()).map((c) => c.id).sort()).toEqual(
+      [idConteoDeBorrador(deAyer!), idConteoDeBorrador(deHoy!)].sort(),
+    );
+  });
+
+  describe('restaurar con un conteo sin terminar en la copia', () => {
+    const copiaDe = async (repo: ReturnType<typeof nuevoRepo>['repo']) => {
+      const lectura = leerCopia(JSON.stringify(await repo.exportarTodo()));
+      if (!lectura.ok) throw new Error(lectura.error);
+      return lectura.copia;
+    };
+    const total = async (db: BaseMahamudra, practica: Practica) =>
+      (await db.conteos.where('practica').equals(practica).toArray()).reduce((a, c) => a + c.cantidad, 0);
+
+    it('si después se terminó en este teléfono, no lo duplica y queda el número final', async () => {
+      const { db, repo } = nuevoRepo();
+      await repo.sumarAlBorrador('chenresi', 7);
+      const copia = await copiaDe(repo);
+      await repo.sumarAlBorrador('chenresi', 5);
+      await repo.guardarBorrador('chenresi');
+
+      const resumen = await repo.importarCopia(copia);
+      expect(resumen).toMatchObject({ conteosNuevos: 0, conteosRepetidos: 1 });
+      expect(await db.conteos.count()).toBe(1);
+      expect(await total(db, 'chenresi')).toBe(12);
+    });
+
+    it('si sigue abierto en este teléfono, no agrega nada y el borrador queda intacto', async () => {
+      const { db, repo } = nuevoRepo();
+      await repo.sumarAlBorrador('chenresi', 7);
+      const copia = await copiaDe(repo);
+
+      expect(await repo.planificarImportacion(copia)).toMatchObject({
+        conteosNuevos: 0,
+        conteosRepetidos: 1,
+      });
+      await repo.importarCopia(copia);
+      expect(await db.conteos.count()).toBe(0);
+      expect((await repo.borrador('chenresi'))?.pasos).toEqual([7]);
+
+      await repo.guardarBorrador('chenresi');
+      expect(await total(db, 'chenresi')).toBe(7);
+    });
+
+    it('en un teléfono nuevo, entra como conteo terminado de su día', async () => {
+      const origen = nuevoRepo();
+      await origen.repo.sumarAlBorrador('chenresi', 7);
+      const copia = await copiaDe(origen.repo);
+
+      const destino = nuevoRepo();
+      await destino.repo.importarCopia(copia);
+      expect(await destino.db.conteos.toArray()).toEqual([
+        expect.objectContaining({ cantidad: 7, fechaLocal: '2026-10-18', origen: 'importacion' }),
+      ]);
+    });
+
+    it('si se restauró antes del arreglo (conteo importado y borrador abierto), al terminar guarda solo la diferencia', async () => {
+      const { db, repo } = nuevoRepo();
+      await repo.sumarAlBorrador('chenresi', 7);
+      const borrador = (await repo.borrador('chenresi'))!;
+      // Lo que dejaba la restauración anterior: el conteo de la copia, con el id estable.
+      await db.conteos.add({
+        id: idConteoDeBorrador(borrador),
+        practica: 'chenresi',
+        cantidad: 7,
+        origen: 'importacion',
+        fechaLocal: '2026-10-18',
+        creadoEn: '2026-10-18T09:00:00.000Z',
+        dispositivoId: 'prueba',
+        version: 1,
+      });
+      await repo.sumarAlBorrador('chenresi', 5);
+      await repo.guardarBorrador('chenresi');
+      expect(await total(db, 'chenresi')).toBe(12);
+      expect(await db.conteos.count()).toBe(2);
+    });
+
+    it('si se restauró antes del arreglo y después se deshizo, guarda la diferencia como corrección', async () => {
+      const { db, repo } = nuevoRepo();
+      await repo.sumarAlBorrador('postraciones', 1);
+      await repo.sumarAlBorrador('postraciones', 1);
+      await repo.sumarAlBorrador('postraciones', 1);
+      const borrador = (await repo.borrador('postraciones'))!;
+      const idImportado = idConteoDeBorrador(borrador);
+      await db.conteos.add({
+        id: idImportado,
+        practica: 'postraciones',
+        cantidad: 3,
+        origen: 'importacion',
+        fechaLocal: '2026-10-18',
+        creadoEn: '2026-10-18T09:00:00.000Z',
+        dispositivoId: 'prueba',
+        version: 1,
+      });
+      await repo.deshacerEnBorrador('postraciones');
+      await repo.guardarBorrador('postraciones');
+      expect(await total(db, 'postraciones')).toBe(2);
+      expect(await db.conteos.toArray()).toContainEqual(
+        expect.objectContaining({ cantidad: -1, origen: 'correccion', corrigeId: idImportado }),
+      );
+    });
   });
 
   it('la copia completa incluye todas las tablas y la versión del esquema', async () => {
