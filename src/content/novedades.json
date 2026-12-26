@@ -1,5 +1,11 @@
 [
   {
+    "fecha": "2026-12-25",
+    "cambios": [
+      "Si hace más de una semana que no hacés una copia de seguridad, el aviso aparece arriba en Hoy y la podés enviar desde ahí con un toque."
+    ]
+  },
+  {
     "fecha": "2026-12-16",
     "cambios": ["La pantalla de Shiné quedó más simple, con Comenzar siempre a la vista."]
   },

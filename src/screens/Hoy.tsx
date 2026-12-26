@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useOutletContext } from 'react-router';
 import type { ContextoLayout } from '../App';
+import { hacerCopia, puedeCompartirArchivos, type MetodoCopia } from '../backup/exportar';
 import { Aviso } from '../components/Aviso';
 import { AvisoActualizacion } from '../components/AvisoActualizacion';
 import { BarraProgreso } from '../components/BarraProgreso';
@@ -49,6 +50,8 @@ export function Hoy() {
   const { actualizacionLista, actualizar } = useOutletContext<ContextoLayout>();
   const mensaje = (useLocation().state as { mensaje?: string } | null)?.mensaje;
   const novedadesSinVer = useNovedadesSinVer();
+  // Vive acá y no en el aviso: al hacerse la copia el aviso desaparece, y el resultado tiene que quedar.
+  const [resultadoCopia, setResultadoCopia] = useState<ResultadoCopia | null>(null);
 
   // Después de una actualización, lo que cambió se cuenta una vez, antes de Hoy. Solo desde acá:
   // nunca en medio de una sesión ni del contador.
@@ -79,6 +82,23 @@ export function Hoy() {
       {mensaje && (
         <p role="status" className="font-semibold text-hecho">
           {mensaje}
+        </p>
+      )}
+
+      {/* Arriba y visible: los registros viven solo en el teléfono, y una copia vieja no sirve. */}
+      {dia.recordarCopia && (
+        <AvisoCopia
+          texto={
+            dia.ultimaCopia
+              ? `Tu última copia de seguridad es de ${haceCuanto(dia.ultimaCopia, hoy)}.`
+              : 'Todavía no hiciste ninguna copia de seguridad.'
+          }
+          alTerminar={setResultadoCopia}
+        />
+      )}
+      {resultadoCopia && (
+        <p role="status" className={`font-semibold ${resultadoCopia.hecha ? 'text-hecho' : ''}`}>
+          {resultadoCopia.texto}
         </p>
       )}
 
@@ -170,26 +190,74 @@ export function Hoy() {
         </svg>
       </Link>
 
-      {dia.recordarCopia ? (
-        <Aviso>
-          <p>
-            {dia.ultimaCopia
-              ? `Tu última copia de seguridad es de ${haceCuanto(dia.ultimaCopia, hoy)}.`
-              : 'Todavía no hiciste ninguna copia de seguridad.'}{' '}
-            Tus registros están solo en este teléfono.
-          </p>
-          <Link to="/respaldo" className={clasesBoton()}>
-            Hacer una copia
-          </Link>
-        </Aviso>
-      ) : (
-        dia.ultimaCopia && (
-          <p className="text-center text-tenue">
-            Última copia de seguridad: {haceCuanto(dia.ultimaCopia, hoy)}.
-          </p>
-        )
+      {!dia.recordarCopia && dia.ultimaCopia && (
+        <p className="text-center text-tenue">
+          Última copia de seguridad: {haceCuanto(dia.ultimaCopia, hoy)}.
+        </p>
       )}
     </Pantalla>
+  );
+}
+
+type ResultadoCopia = { texto: string; hecha: boolean };
+
+/**
+ * La copia se hace acá mismo, con un toque y los mismos botones que en Ajustes → Copia de seguridad:
+ * "Enviar una copia" (Compartir: WhatsApp, mail, Archivos) y "Descargar el archivo". Si el teléfono no
+ * puede compartir archivos, solo la descarga. Si la persona cierra Compartir sin elegir, no pasa nada.
+ */
+function AvisoCopia({
+  texto,
+  alTerminar,
+}: {
+  texto: string;
+  alTerminar: (resultado: ResultadoCopia) => void;
+}) {
+  const [ocupado, setOcupado] = useState(false);
+  const compartir = puedeCompartirArchivos();
+
+  async function copiar(metodo: MetodoCopia) {
+    setOcupado(true);
+    try {
+      const hecha = await hacerCopia(repositorio, metodo);
+      if (hecha === 'compartir') alTerminar({ texto: 'Copia enviada.', hecha: true });
+      if (hecha === 'descarga') {
+        alTerminar({ texto: 'Copia descargada. Guardala fuera del teléfono.', hecha: true });
+      }
+    } catch {
+      alTerminar({
+        texto: compartir
+          ? 'No se pudo hacer la copia. Probá con la otra opción.'
+          : 'No se pudo hacer la copia. Probá desde Ajustes → Copia de seguridad.',
+        hecha: false,
+      });
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <Aviso>
+      <p>{texto} Tus registros están solo en este teléfono.</p>
+      {compartir && (
+        <button
+          type="button"
+          className={clasesBoton('principal')}
+          disabled={ocupado}
+          onClick={() => copiar('compartir')}
+        >
+          Enviar una copia
+        </button>
+      )}
+      <button
+        type="button"
+        className={clasesBoton(compartir ? 'secundario' : 'principal')}
+        disabled={ocupado}
+        onClick={() => copiar('descarga')}
+      >
+        Descargar el archivo
+      </button>
+    </Aviso>
   );
 }
 
