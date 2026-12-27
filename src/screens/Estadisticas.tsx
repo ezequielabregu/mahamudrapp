@@ -112,7 +112,7 @@ function Panel(props: PropsPanel) {
         onClick={() =>
           document.getElementById('en-numeros')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
         }
-        className="min-h-[3rem] font-semibold text-acento underline underline-offset-4"
+        className="min-h-[max(56px,3rem)] font-semibold text-acento underline underline-offset-4"
       >
         Ir a los números
       </button>
@@ -142,7 +142,7 @@ function DeUnVistazo(props: PropsPanel & { calculo: Calculo }) {
 
   return (
     <>
-      <Tarjeta antetitulo="Meditación" titulo="Regularidad del año">
+      <Tarjeta nivel={3} antetitulo="Meditación" titulo="Regularidad del año">
         <div className="space-y-3">
           <p className="text-[4rem] leading-none font-semibold">{anio.porcentaje}%</p>
           <BarraProgreso valor={anio.porcentaje} maximo={100} etiqueta="Regularidad del año" />
@@ -154,7 +154,7 @@ function DeUnVistazo(props: PropsPanel & { calculo: Calculo }) {
       </Tarjeta>
 
       {hayMetas && (
-        <Tarjeta antetitulo="Metas" titulo="Cómo vas">
+        <Tarjeta nivel={3} antetitulo="Metas" titulo="Cómo vas">
           {preliminar && preliminar.meta > 0 && (
             <AvanceMeta
               titulo={programa.practicas[preliminar.practica].titulo}
@@ -207,6 +207,7 @@ function DeUnVistazo(props: PropsPanel & { calculo: Calculo }) {
       </Link>
 
       <Tarjeta
+        nivel={3}
         antetitulo="Ritmo"
         titulo="Minutos de Shiné"
         subtitulo={`Por semana, últimas ${SEMANAS_EN_GRAFICO}`}
@@ -250,7 +251,7 @@ function RitmoPorPractica(props: {
   const conMeta = practica === preliminar && metaDiaria > 0;
 
   return (
-    <Tarjeta antetitulo="Ritmo" titulo={datos.titulo} subtitulo={`Últimos ${DIAS_EN_GRAFICO} días`}>
+    <Tarjeta nivel={3} antetitulo="Ritmo" titulo={datos.titulo} subtitulo={`Últimos ${DIAS_EN_GRAFICO} días`}>
       {opciones.length > 1 && (
         <div role="group" aria-label="Práctica" className="flex flex-wrap gap-2">
           {opciones.map((p) => (
@@ -321,7 +322,7 @@ function CalendarioPorTrimestre(props: {
   const hasta = sumarDias(rango.hasta, 1);
 
   return (
-    <Tarjeta antetitulo="Constancia" titulo="Calendario del trimestre">
+    <Tarjeta nivel={3} antetitulo="Constancia" titulo="Calendario del trimestre">
       <div role="group" aria-label="Trimestre" className="grid grid-cols-4 gap-2">
         {TRIMESTRES.map((n) => (
           <button
@@ -330,7 +331,7 @@ function CalendarioPorTrimestre(props: {
             aria-pressed={elegido === n}
             onClick={() => setElegido(n)}
             className={
-              'min-h-[3rem] rounded-full border-2 font-semibold ' +
+              'min-h-[max(56px,3rem)] rounded-full border-2 font-semibold ' +
               (elegido === n ? 'border-acento bg-acento text-sobre-acento' : 'border-borde text-tenue')
             }
           >
@@ -381,7 +382,7 @@ function EnNumeros(props: PropsPanel & { calculo: Calculo; carnet: FilaCarnet[] 
 
   return (
     <>
-      <Tarjeta antetitulo="Año en curso" titulo="Meditación">
+      <Tarjeta nivel={3} antetitulo="Año en curso" titulo="Meditación">
         <dl className="space-y-2">
           <Dato etiqueta="Regularidad del año">{anio.porcentaje}%</Dato>
           <Dato etiqueta="Días con Shiné">
@@ -428,7 +429,7 @@ function EnNumeros(props: PropsPanel & { calculo: Calculo; carnet: FilaCarnet[] 
       />
 
       {metas.yidam && (
-        <Tarjeta antetitulo="Acumulado de todos los años" titulo="Yidam">
+        <Tarjeta nivel={3} antetitulo="Acumulado de todos los años" titulo="Yidam">
           <dl className="space-y-2">
             <Dato etiqueta="Mantras">
               {formatearNumero(sumarConteos(conteos, { practica: metas.yidam.practica }))}
@@ -462,7 +463,7 @@ function NumerosDePractica(props: PropsNumeros) {
   const { total, meta, diaActual, diasTotales, mejor, periodo } = props;
   const p = proyeccion(total, meta, diaActual, diasTotales);
   return (
-    <Tarjeta antetitulo={props.antetitulo} titulo={props.titulo}>
+    <Tarjeta nivel={3} antetitulo={props.antetitulo} titulo={props.titulo}>
       <dl className="space-y-2">
         <Dato etiqueta={`En el ${periodo}`}>{formatearNumero(total)}</Dato>
         {meta > 0 && <Dato etiqueta="De la meta">{porcentaje(total, meta)}</Dato>}
@@ -497,6 +498,7 @@ const FILAS_CARNET: { etiqueta: string; valor: (f: FilaCarnet) => number; yidam?
 function TarjetaCarnet({ filas }: { filas: FilaCarnet[] }) {
   return (
     <Tarjeta
+      nivel={3}
       antetitulo="Para pasar al carnet"
       titulo="Recuento de las prácticas"
       subtitulo="Chenresi: lo de cada año. Preliminares y yidam: acumulado de todos los años."

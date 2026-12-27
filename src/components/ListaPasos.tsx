@@ -53,7 +53,7 @@ function PasoDeLaLista(props: { paso: Paso; numero: number; ultimo: boolean; inf
               aria-controls={idExplicacion}
               aria-label={`${abierta ? 'Ocultar' : 'Ver'} la explicación de ${paso.titulo}`}
               onClick={() => setAbierta((a) => !a)}
-              className="-mt-3 -mr-3 flex size-[3rem] shrink-0 items-center justify-center"
+              className="-mt-3 -mr-3 flex size-[max(60px,3rem)] shrink-0 items-center justify-center"
             >
               <span
                 aria-hidden="true"

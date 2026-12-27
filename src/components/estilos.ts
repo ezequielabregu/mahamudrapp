@@ -5,11 +5,12 @@ const base =
   'transition-colors disabled:cursor-not-allowed disabled:opacity-40 select-none';
 
 const variantes: Record<VarianteBoton, string> = {
-  principal: 'min-h-[3.75rem] bg-acento text-sobre-acento text-lg shadow-sm active:brightness-110',
-  secundario: 'min-h-[3rem] border-2 border-acento text-acento bg-transparent active:bg-resalte',
+  principal: 'min-h-[max(72px,3.75rem)] bg-acento text-sobre-acento text-lg shadow-sm active:brightness-110',
+  secundario: 'min-h-[max(56px,3rem)] border-2 border-acento text-acento bg-transparent active:bg-resalte',
 };
 
-/** Áreas táctiles: 3rem = 60 px y 3.75rem = 75 px con el tamaño base de 20 px. */
+/** Alto mínimo en px, que no depende de la letra elegida (con la de por defecto, 3rem son 54 px), y en
+ * rem, para que crezca con las más grandes. */
 export function clasesBoton(variante: VarianteBoton = 'secundario', ancho = 'w-full'): string {
   return `${base} ${ancho} ${variantes[variante]}`;
 }
@@ -19,7 +20,7 @@ export const claseTarjeta =
   'shadow-[0_1px_2px_rgb(42_26_20/0.05),0_12px_28px_-16px_rgb(42_26_20/0.25)]';
 
 export const claseCampo =
-  'block w-full min-w-0 min-h-[3rem] rounded-2xl border-2 border-borde bg-superficie px-4 text-lg text-tinta ' +
+  'block w-full min-w-0 min-h-[max(56px,3rem)] rounded-2xl border-2 border-borde bg-superficie px-4 text-lg text-tinta ' +
   'focus:border-oro focus:outline-none';
 
 /** Campo de fecha: con letra muy grande en un teléfono angosto, la fecha se achica hasta caber junto
@@ -45,6 +46,6 @@ export function clasePildora(elegida: boolean): string {
 }
 
 export const claseOpcion =
-  'flex min-h-[3rem] cursor-pointer items-center gap-3 rounded-2xl border-2 border-borde bg-superficie px-4 py-2 ' +
+  'flex min-h-[max(56px,3rem)] cursor-pointer items-center gap-3 rounded-2xl border-2 border-borde bg-superficie px-4 py-2 ' +
   'min-w-0 hyphens-auto [overflow-wrap:anywhere] ' +
   'has-checked:border-oro has-checked:bg-resalte has-checked:font-semibold';

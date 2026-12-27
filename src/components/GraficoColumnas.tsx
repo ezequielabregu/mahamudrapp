@@ -111,7 +111,7 @@ export function GraficoColumnas({ columnas, unidad, descripcion, referencia, enc
         type="button"
         aria-expanded={verTabla}
         onClick={() => setVerTabla((v) => !v)}
-        className="min-h-[3rem] font-semibold text-acento underline underline-offset-4"
+        className="min-h-[max(56px,3rem)] font-semibold text-acento underline underline-offset-4"
       >
         {verTabla ? 'Ocultar los números' : 'Ver los números'}
       </button>

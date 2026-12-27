@@ -69,7 +69,7 @@ function FormularioAjustes({ prefs }: { prefs: Preferencias }) {
       </GrupoSeccion>
 
       <GrupoSeccion titulo="Tu programa">
-        <Seccion titulo="Inicio del año de práctica">
+        <Seccion nivel={3} titulo="Inicio del año de práctica">
           <p className="text-tenue">Ahora: {formatearFechaCorta(prefs.fechaInicio)}.</p>
           <label htmlFor="fecha-inicio" className="sr-only">
             Fecha de inicio
@@ -97,7 +97,7 @@ function FormularioAjustes({ prefs }: { prefs: Preferencias }) {
           {fechaGuardada && <p role="status">Fecha guardada.</p>}
         </Seccion>
 
-        <Seccion titulo="Nivel">
+        <Seccion nivel={3} titulo="Nivel">
           <fieldset className="space-y-2">
             <legend className="sr-only">Nivel del programa</legend>
             {programa.niveles.map((n) => (
@@ -123,7 +123,7 @@ function FormularioAjustes({ prefs }: { prefs: Preferencias }) {
         </Seccion>
 
         {prefs.nivel === 1 && (
-          <Seccion titulo="Compromiso de práctica">
+          <Seccion nivel={3} titulo="Compromiso de práctica">
             <fieldset className="space-y-2">
               <legend className="sr-only">Compromiso de práctica</legend>
               {programa.compromisos.map((c) => (
@@ -147,7 +147,7 @@ function FormularioAjustes({ prefs }: { prefs: Preferencias }) {
       </GrupoSeccion>
 
       <GrupoSeccion titulo="Pantalla y sonido">
-        <Seccion titulo="Tamaño del texto">
+        <Seccion nivel={3} titulo="Tamaño del texto">
           <fieldset className="space-y-2">
             <legend className="sr-only">Tamaño del texto</legend>
             {ESCALAS.map((e) => (
@@ -165,7 +165,7 @@ function FormularioAjustes({ prefs }: { prefs: Preferencias }) {
           </fieldset>
         </Seccion>
 
-        <Seccion titulo="Apariencia">
+        <Seccion nivel={3} titulo="Apariencia">
           <fieldset className="space-y-2">
             <legend className="sr-only">Apariencia</legend>
             {APARIENCIAS.map((a) => (
@@ -186,7 +186,7 @@ function FormularioAjustes({ prefs }: { prefs: Preferencias }) {
           </fieldset>
         </Seccion>
 
-        <Seccion titulo="Sonido al contar">
+        <Seccion nivel={3} titulo="Sonido al contar">
           <fieldset className="space-y-2">
             <legend className="sr-only">Sonido al contar</legend>
             {[true, false].map((valor) => (
@@ -204,7 +204,7 @@ function FormularioAjustes({ prefs }: { prefs: Preferencias }) {
           </fieldset>
         </Seccion>
 
-        <Seccion titulo="Madera de los recordatorios">
+        <Seccion nivel={3} titulo="Madera de los recordatorios">
           <p className="text-tenue">
             Suena en Shiné, si activás los recordatorios. Tocá una para escucharla.
           </p>
@@ -229,7 +229,7 @@ function FormularioAjustes({ prefs }: { prefs: Preferencias }) {
       </GrupoSeccion>
 
       <GrupoSeccion titulo="Este teléfono">
-        <Seccion titulo="Este teléfono">
+        <Seccion nivel={3} titulo="Este teléfono">
           <p>{instalacion.instalada ? 'La app está instalada.' : 'La app todavía no está instalada.'}</p>
           {!instalacion.instalada && (
             <Link to="/instalar" className={clasesBoton()}>
@@ -265,7 +265,7 @@ function Registros() {
   const hoy = useHoy();
   const ultima = useLiveQuery(() => repositorio.ultimoRespaldo(), []);
   return (
-    <Seccion titulo="Registros">
+    <Seccion nivel={3} titulo="Registros">
       <Link to="/historial" className={clasesBoton()}>
         Ver lo registrado
       </Link>
@@ -285,8 +285,8 @@ function Registros() {
 }
 
 const claseBotonPeligro =
-  'inline-flex w-full min-h-[3rem] items-center justify-center rounded-full border-2 border-peligro px-6 ' +
-  'font-semibold text-peligro';
+  'inline-flex w-full min-h-[max(56px,3rem)] items-center justify-center rounded-full border-2 border-peligro px-6 ' +
+  'font-semibold';
 
 /**
  * Borrado de todos los registros, con resguardos: exige una copia hecha hoy y una
@@ -319,7 +319,7 @@ function BorrarRegistros() {
   }
 
   return (
-    <Seccion titulo="Borrar todos los registros">
+    <Seccion nivel={3} titulo="Borrar todos los registros">
       {estado && <p role="status">{estado}</p>}
       {total === 0 ? (
         !estado && <p className="text-tenue">No hay registros guardados.</p>
@@ -337,7 +337,11 @@ function BorrarRegistros() {
               </Link>
             </>
           ) : !confirmando ? (
-            <button type="button" className={claseBotonPeligro} onClick={() => setConfirmando(true)}>
+            <button
+              type="button"
+              className={`${claseBotonPeligro} text-peligro`}
+              onClick={() => setConfirmando(true)}
+            >
               Borrar todos los registros
             </button>
           ) : (

@@ -38,7 +38,7 @@ export function Pantalla({ titulo, antetitulo, volver, adorno, children }: Props
             {volver ? (
               <Link
                 to={volver.a}
-                className="-my-3 -ml-1 inline-flex min-h-[3rem] w-fit items-center gap-2 px-1 text-[min(1rem,4.6vw)] font-semibold text-oro-claro"
+                className="-my-3 -ml-1 inline-flex min-h-[max(56px,3rem)] w-fit items-center gap-2 px-1 text-[min(1rem,4.6vw)] font-semibold text-oro-claro"
               >
                 <span aria-hidden="true">←</span>
                 {volver.texto}

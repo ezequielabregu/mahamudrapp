@@ -50,7 +50,7 @@ function SemanaPorTrimestre({ trimestreActual, diaActual, inicioAnio, metaPrelim
             aria-pressed={elegido === n}
             onClick={() => setElegido(n)}
             className={
-              'min-h-[3rem] rounded-full border-2 font-serif text-lg font-semibold ' +
+              'min-h-[max(56px,3rem)] rounded-full border-2 font-serif text-lg font-semibold ' +
               (elegido === n ? 'border-acento bg-acento text-sobre-acento' : 'border-borde text-tenue')
             }
           >
