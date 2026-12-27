@@ -1,7 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useOutletContext } from 'react-router';
-import type { ContextoLayout } from '../App';
 import { hacerCopia, puedeCompartirArchivos, type MetodoCopia } from '../backup/exportar';
 import { Aviso } from '../components/Aviso';
 import { AvisoActualizacion } from '../components/AvisoActualizacion';
@@ -26,6 +25,7 @@ import {
 import { programa, type Practica } from '../domain/programa';
 import type { ResumenDelDia } from '../domain/resumen';
 import { guiaPreliminar, guiaShine, pasosDelDia } from '../domain/sesiones';
+import type { EstadoActualizacion } from '../hooks/useActualizacion';
 import { useDia } from '../hooks/useDia';
 import { useHoy } from '../hooks/useHoy';
 import { useInstalacion } from '../hooks/useInstalacion';
@@ -38,16 +38,8 @@ export function Hoy() {
   const dia = useDia(hoy, prefs);
   const borradores = useLiveQuery(() => repositorio.borradores(), []);
   const shineEnCurso = useLiveQuery(() => repositorio.shineEnCurso(), []);
-
-  // Si una sesión con temporizador cumplió su tiempo fuera de su pantalla, se registra al volver.
-  useEffect(() => {
-    const cerrar = () => void repositorio.cerrarShineSiTermino();
-    cerrar();
-    document.addEventListener('visibilitychange', cerrar);
-    return () => document.removeEventListener('visibilitychange', cerrar);
-  }, []);
   const instalacion = useInstalacion();
-  const { actualizacionLista, actualizar } = useOutletContext<ContextoLayout>();
+  const { actualizacionLista, actualizar } = useOutletContext<EstadoActualizacion>();
   const mensaje = (useLocation().state as { mensaje?: string } | null)?.mensaje;
   const novedadesSinVer = useNovedadesSinVer();
   // Vive acá y no en el aviso: al hacerse la copia el aviso desaparece, y el resultado tiene que quedar.

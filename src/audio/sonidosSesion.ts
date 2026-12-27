@@ -42,6 +42,7 @@ let revision: ReturnType<typeof setInterval> | undefined;
 let cerrada: number | null = null;
 
 const finMs = (s: SesionConSonidos) => s.inicioMs + s.duracionSeg * 1000;
+const dentroDelMinuto = (s: SesionConSonidos) => Date.now() - finMs(s) < TOLERANCIA_CUENCO_MS;
 const desfaseActual = (ctx: AudioContext) => Date.now() / 1000 - ctx.currentTime;
 
 function soltar(): void {
@@ -95,9 +96,16 @@ export function cancelarSonidos(sesion: SesionConSonidos): void {
 /**
  * Al cumplirse el tiempo. Si el cuenco agendado ya está sonando, lo deja; si no (el audio estuvo
  * pausado, o no había nada agendado), suena ahora, salvo que se haya vuelto demasiado tarde.
+ *
+ * Con la app oculta y el audio pausado todavía no hay nada que hacer: `revisar` la llama de nuevo
+ * hasta que se vuelva a la app o pase el minuto. Mientras tanto no le pide nada al navegador.
  */
 export function terminarSonidos(sesion: SesionConSonidos): void {
   if (cerrada === sesion.inicioMs) return;
+  const agendada = programa?.sesion.inicioMs === sesion.inicioMs ? programa : null;
+  const oculta = document.visibilityState !== 'visible';
+  if (agendada && agendada.ctx.state !== 'running' && oculta && dentroDelMinuto(sesion)) return;
+
   cerrada = sesion.inicioMs;
   clearInterval(revision);
   const ctx = obtenerContexto();
@@ -107,6 +115,14 @@ export function terminarSonidos(sesion: SesionConSonidos): void {
     return;
   }
   soltar();
-  const aTiempo = document.visibilityState === 'visible' && Date.now() - finMs(sesion) < TOLERANCIA_CUENCO_MS;
-  if (ctx && aTiempo) agendarCuencoFinal(ctx, ctx.currentTime + 0.05);
+  if (!ctx || !dentroDelMinuto(sesion)) return;
+  const sonarSiEsATiempo = () => {
+    if (ctx.state !== 'running' || document.visibilityState !== 'visible' || !dentroDelMinuto(sesion)) return;
+    agendarCuencoFinal(ctx, ctx.currentTime + 0.05);
+  };
+  // Al volver a la app, iOS tarda un instante en arrancar el audio: hay que esperarlo. Y si nunca se
+  // habilitó, la espera puede durar hasta un toque horas después: por eso se revisa todo recién ahí, y
+  // no se deja nada agendado que después suene en el contador.
+  if (ctx.state === 'running') sonarSiEsATiempo();
+  else ctx.resume().then(sonarSiEsATiempo, () => {});
 }

@@ -39,7 +39,7 @@ const TIPOS_DE_RECORDATORIOS: { id: TipoRecordatorios; titulo: string }[] = [
   { id: 'fijos', titulo: 'Cada tanto' },
 ];
 
-type Fin = { duracionSeg: number; guardada: boolean };
+type Fin = { duracionSeg: number; estado: 'guardando' | 'guardada' | 'pendiente' };
 
 /** Temporizador de la sesión de Shiné: cuenco al comenzar y al terminar, y registro automático. */
 export function SesionShine() {
@@ -221,6 +221,20 @@ function Preparar({ aviso }: { aviso: ReactNode }) {
   );
 }
 
+/**
+ * Pasa a la pantalla final antes de cerrar en la base, para no mostrar un instante la de preparar, y
+ * recién dice que quedó registrada cuando es cierto. Si falla, la sesión sigue en la base.
+ */
+async function guardarYTerminar(duracionSeg: number, alTerminar: (fin: Fin) => void) {
+  alTerminar({ duracionSeg, estado: 'guardando' });
+  try {
+    await repositorio.cerrarShine(true);
+    alTerminar({ duracionSeg, estado: 'guardada' });
+  } catch {
+    alTerminar({ duracionSeg, estado: 'pendiente' });
+  }
+}
+
 function EnCurso(props: { enCurso: ShineEnCurso; alTerminar: (fin: Fin) => void; aviso: ReactNode }) {
   const { enCurso, alTerminar, aviso } = props;
   const navigate = useNavigate();
@@ -256,9 +270,7 @@ function EnCurso(props: { enCurso: ShineEnCurso; alTerminar: (fin: Fin) => void;
     if (!estado.terminado || cerrando.current) return;
     cerrando.current = true;
     terminarSonidos(enCurso);
-    // Se avisa antes de cerrar en la base, para no mostrar un instante la pantalla de preparar.
-    alTerminar({ duracionSeg: enCurso.duracionSeg, guardada: true });
-    void repositorio.cerrarShine(true);
+    void guardarYTerminar(enCurso.duracionSeg, alTerminar);
   }, [estado.terminado, enCurso, alTerminar]);
 
   async function terminarAntes(guardar: boolean) {
@@ -266,8 +278,7 @@ function EnCurso(props: { enCurso: ShineEnCurso; alTerminar: (fin: Fin) => void;
     cerrando.current = true;
     cancelarSonidos(enCurso);
     if (guardar) {
-      alTerminar({ duracionSeg: estado.transcurridoSeg, guardada: true });
-      await repositorio.cerrarShine(true);
+      await guardarYTerminar(estado.transcurridoSeg, alTerminar);
     } else {
       try {
         await repositorio.cerrarShine(false);
@@ -341,8 +352,9 @@ function Terminada({ fin }: { fin: Fin }) {
   return (
     <div className="my-auto space-y-5 text-center">
       <p className="font-serif text-[2rem] leading-tight font-semibold">Sesión terminada</p>
-      <p className="text-lg">
-        {fin.guardada ? `Quedó registrada: ${formatearMinutos(fin.duracionSeg)}.` : 'No se registró.'}
+      <p role="status" className="min-h-[1.5em] text-lg">
+        {fin.estado === 'guardada' && `Quedó registrada: ${formatearMinutos(fin.duracionSeg)}.`}
+        {fin.estado === 'pendiente' && 'No se pudo guardar todavía. Volvé a Hoy para intentarlo de nuevo.'}
       </p>
       {dedicacion && (
         <p className="text-tenue">

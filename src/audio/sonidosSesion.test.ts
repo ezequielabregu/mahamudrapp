@@ -8,6 +8,9 @@ class ContextoFalso {
   state = 'running';
   private base = Date.now();
   private pausadoEn: number | null = null;
+  private bloqueado = false;
+  private pendientes: (() => void)[] = [];
+  pedidos = 0;
   get currentTime() {
     return ((this.pausadoEn ?? Date.now()) - this.base) / 1000;
   }
@@ -15,7 +18,20 @@ class ContextoFalso {
     this.state = 'interrupted';
     this.pausadoEn = Date.now();
   }
-  resume() {
+  /** El navegador no deja arrancar el audio hasta un toque: resume() queda pendiente, sin fallar. */
+  bloquear() {
+    this.pausar();
+    this.state = 'suspended';
+    this.bloqueado = true;
+  }
+  tocar() {
+    this.bloqueado = false;
+    void this.resume();
+    this.pendientes.splice(0).forEach((cumplir) => cumplir());
+  }
+  resume(): Promise<void> {
+    this.pedidos++;
+    if (this.bloqueado) return new Promise((cumplir) => this.pendientes.push(cumplir));
     if (this.pausadoEn !== null) this.base += Date.now() - this.pausadoEn;
     this.pausadoEn = null;
     this.state = 'running';
@@ -133,6 +149,51 @@ describe('sonidos de la sesión', () => {
     vi.advanceTimersByTime(1000);
     sonidos.terminarSonidos(sesion);
     expect(agendados.filter((s) => s.que === 'cuenco' && !s.cancelado)).toHaveLength(cuencos);
+  });
+
+  const cuencosEnPie = () => agendados.filter((s) => s.que === 'cuenco' && !s.cancelado);
+
+  it.each([
+    ['horas después, no suena nada', 180, 0],
+    ['dentro del minuto, suena una sola vez', 0.5, 1],
+  ])('si al terminar el audio no estaba habilitado y se toca %s', async (_, minutos, cuencos) => {
+    ctx.bloquear();
+    obtenerContexto();
+    expect(sonidos.mantenerSonidos(sesion)).toBe(false);
+    vi.setSystemTime(INICIO + 30 * MIN);
+    sonidos.terminarSonidos(sesion);
+    sonidos.terminarSonidos(sesion);
+    expect(cuencosEnPie()).toHaveLength(0);
+
+    vi.setSystemTime(INICIO + (30 + minutos) * MIN);
+    ctx.tocar();
+    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(cuencosEnPie()).toHaveLength(cuencos);
+  });
+
+  it.each([
+    ['dentro del minuto, suena al volver, una sola vez', 0.5, 1],
+    ['después del minuto, ya no suena', 2, 0],
+  ])('si terminó con la app oculta y el audio pausado, y se vuelve %s', async (_, minutos, cuencos) => {
+    obtenerContexto();
+    sonidos.mantenerSonidos(sesion);
+    vi.advanceTimersByTime(29 * MIN);
+    vi.stubGlobal('document', { visibilityState: 'hidden' });
+    ctx.bloquear();
+    const pedidos = ctx.pedidos;
+    vi.advanceTimersByTime(MIN);
+    // La pantalla de la sesión también avisa que terminó.
+    sonidos.terminarSonidos(sesion);
+    vi.advanceTimersByTime(minutos * MIN);
+    // Mientras espera, solo mira: no le pide al navegador que arranque el audio en cada vuelta.
+    expect(ctx.pedidos - pedidos).toBeLessThanOrEqual(1);
+
+    vi.stubGlobal('document', { visibilityState: 'visible' });
+    ctx.tocar();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(cuencosEnPie()).toHaveLength(cuencos);
+    expect(cuencosEnPie().every((s) => s.cuando - ctx.currentTime < 1)).toBe(true);
   });
 
   it('suena la madera con la que empezó la sesión', () => {

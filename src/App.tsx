@@ -1,9 +1,17 @@
 import { useEffect, useState } from 'react';
-import { createHashRouter, Navigate, Outlet, RouterProvider, ScrollRestoration } from 'react-router';
-import { useRegisterSW } from 'virtual:pwa-register/react';
+import {
+  createHashRouter,
+  Navigate,
+  Outlet,
+  RouterProvider,
+  ScrollRestoration,
+  useOutletContext,
+} from 'react-router';
 import { Navegacion } from './components/Navegacion';
 import { PantallaError } from './components/PantallaError';
 import { repositorio, type EscalaTexto } from './db/repositorio';
+import { useActualizacion, type EstadoActualizacion } from './hooks/useActualizacion';
+import { useCierreDeShine } from './hooks/useCierreDeShine';
 import { usePreferencias } from './hooks/usePreferencias';
 import { Ajustes } from './screens/Ajustes';
 import { Contador } from './screens/Contador';
@@ -18,11 +26,6 @@ import { Respaldo } from './screens/Respaldo';
 import { SesionShine } from './screens/SesionShine';
 import { aplicarApariencia } from './tema';
 
-export interface ContextoLayout {
-  actualizacionLista: boolean;
-  actualizar: () => void;
-}
-
 /** Pequeño (18 px de base) es el tamaño por defecto, elegido por el autor; Normal = 20 px. */
 const FACTOR_ESCALA: Record<EscalaTexto, number> = {
   pequeno: 0.9,
@@ -31,15 +34,10 @@ const FACTOR_ESCALA: Record<EscalaTexto, number> = {
   'muy-grande': 1.3,
 };
 
+/** Las pantallas con pestañas: todas menos el contador y la sesión, que no llevan nada ajeno. */
 function Layout() {
-  const {
-    needRefresh: [actualizacionLista],
-    updateServiceWorker,
-  } = useRegisterSW();
-  const contexto: ContextoLayout = {
-    actualizacionLista,
-    actualizar: () => void updateServiceWorker(),
-  };
+  useCierreDeShine();
+  const contexto = useOutletContext<EstadoActualizacion>();
 
   return (
     <>
@@ -53,10 +51,12 @@ function Layout() {
 
 /** Raíz de todas las pantallas: cada pantalla nueva abre arriba; al volver atrás, donde estaba. */
 function Raiz() {
+  // Acá y no en Layout, que se desmonta al entrar al contador o a la sesión y lo registraba de nuevo.
+  const contexto = useActualizacion();
   return (
     <>
       <ScrollRestoration />
-      <Outlet />
+      <Outlet context={contexto} />
     </>
   );
 }
