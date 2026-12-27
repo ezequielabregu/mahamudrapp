@@ -31,6 +31,7 @@ import {
 import { useHoy } from '../hooks/useHoy';
 import { usePantallaEncendida } from '../hooks/usePantallaEncendida';
 import { usePreferencias } from '../hooks/usePreferencias';
+import { useUnaVez } from '../hooks/useUnaVez';
 
 const TIPOS_DE_RECORDATORIOS: { id: TipoRecordatorios; titulo: string }[] = [
   { id: 'no', titulo: 'No' },
@@ -75,6 +76,7 @@ function Preparar({ aviso }: { aviso: ReactNode }) {
   const [cantidad, setCantidad] = useState<number | null>(null);
   const [cadaMin, setCadaMin] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const { ocupado, correr } = useUnaVez();
   if (!prefs) return null;
   const elegidos = minutos ?? String(prefs.minutosShine);
   const info = infoDelDia(hoy, prefs.fechaInicio, programa);
@@ -88,20 +90,21 @@ function Preparar({ aviso }: { aviso: ReactNode }) {
   // Mientras el campo de minutos está vacío o a medio escribir, los topes son los de la última sesión.
   const minutosSesion = minutosValidos(Number(elegidos)) ? Number(elegidos) : prefs.minutosShine;
 
-  async function comenzar() {
+  function comenzar() {
     const n = Number(elegidos);
     // Se revisa antes del cuenco, para que no suene si la sesión no va a empezar.
     if (elegidos.trim() === '' || !minutosValidos(n)) {
       setError(`Escribí un número de minutos entre ${MINUTOS_MINIMOS} y ${MINUTOS_MAXIMOS}.`);
       return;
     }
-    // Primero el sonido, todavía dentro del toque: en iOS es lo que habilita el audio.
-    sonarCuencoInicio();
-    try {
-      await repositorio.iniciarShine(n, recordatorios);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo comenzar.');
-    }
+    void correr(
+      async () => {
+        // Primero el sonido, todavía dentro del toque: en iOS es lo que habilita el audio.
+        sonarCuencoInicio();
+        await repositorio.iniciarShine(n, recordatorios);
+      },
+      (err) => setError(err instanceof Error ? err.message : 'No se pudo comenzar.'),
+    );
   }
 
   return (
@@ -208,6 +211,7 @@ function Preparar({ aviso }: { aviso: ReactNode }) {
         <button
           type="button"
           className={`${clasesBoton('principal')} min-h-[min(4.5rem,20vw)] text-xl`}
+          disabled={ocupado}
           onClick={comenzar}
         >
           Comenzar
@@ -258,14 +262,20 @@ function EnCurso(props: { enCurso: ShineEnCurso; alTerminar: (fin: Fin) => void;
   }, [estado.terminado, enCurso, alTerminar]);
 
   async function terminarAntes(guardar: boolean) {
+    if (cerrando.current) return;
     cerrando.current = true;
     cancelarSonidos(enCurso);
     if (guardar) {
       alTerminar({ duracionSeg: estado.transcurridoSeg, guardada: true });
       await repositorio.cerrarShine(true);
     } else {
-      await repositorio.cerrarShine(false);
-      navigate('/');
+      try {
+        await repositorio.cerrarShine(false);
+        navigate('/');
+      } catch {
+        // La sesión sigue en la base: se puede volver a tocar.
+        cerrando.current = false;
+      }
     }
   }
 

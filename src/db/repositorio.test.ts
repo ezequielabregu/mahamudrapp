@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it } from 'vitest';
-import { idConteoDeBorrador, leerCopia } from '../backup/importar';
-import { crearRepositorio } from './repositorio';
+import { borradorComoConteo, idConteoDeBorrador, leerCopia } from '../backup/importar';
+import { crearRepositorio, PREFERENCIAS_POR_DEFECTO } from './repositorio';
 import { BaseMahamudra } from './schema';
 import type { Practica } from '../domain/programa';
 
@@ -224,6 +224,43 @@ describe('repositorio', () => {
         expect.objectContaining({ cantidad: -1, origen: 'correccion', corrigeId: idImportado }),
       );
     });
+
+    // Un teléfono que restauró antes del arreglo con el borrador abierto: su copia trae el conteo
+    // importado y, con el mismo id, el borrador que siguió sumando.
+    const copiaConChoque = async () => {
+      const { db, repo } = nuevoRepo();
+      await repo.sumarAlBorrador('chenresi', 7);
+      const [importado] = (await copiaDe(repo)).borradores.map((b) => borradorComoConteo(b, 'prueba')!);
+      await db.conteos.add(importado!);
+      await repo.sumarAlBorrador('chenresi', 5);
+      return { db, repo, copia: await copiaDe(repo) };
+    };
+
+    it('si la copia trae el conteo y su borrador abierto, en un teléfono nuevo queda uno solo, con el total del borrador', async () => {
+      const { copia } = await copiaConChoque();
+      const destino = nuevoRepo();
+      expect(await destino.repo.importarCopia(copia)).toMatchObject({
+        conteosNuevos: 1,
+        conteosRepetidos: 0,
+      });
+      expect(await destino.db.conteos.count()).toBe(1);
+      expect(await total(destino.db, 'chenresi')).toBe(12);
+
+      expect(await destino.repo.importarCopia(copia)).toMatchObject({
+        conteosNuevos: 0,
+        conteosRepetidos: 1,
+      });
+      expect(await total(destino.db, 'chenresi')).toBe(12);
+    });
+
+    it('esa misma copia en el teléfono de origen no cambia el total, ni antes ni después de terminar', async () => {
+      const { db, repo, copia } = await copiaConChoque();
+      await repo.importarCopia(copia);
+      await repo.guardarBorrador('chenresi');
+      expect(await total(db, 'chenresi')).toBe(12);
+      await repo.importarCopia(copia);
+      expect(await total(db, 'chenresi')).toBe(12);
+    });
   });
 
   it('la copia completa incluye todas las tablas y la versión del esquema', async () => {
@@ -292,6 +329,27 @@ describe('repositorio', () => {
     expect((await repo.leerPreferencias()).apariencia).toBe('automatica');
     await db.ajustes.put({ clave: 'apariencia', valor: 'violeta', actualizadoEn: '' });
     expect((await repo.leerPreferencias()).apariencia).toBe('oscura');
+  });
+
+  it.each([
+    ['fechaInicio', 'mañana'],
+    ['fechaInicio', '0202-10-14'],
+    ['fechaInicio', 20261014],
+    ['nivel', 99],
+    ['nivel', '2'],
+    ['compromiso', 'heroico'],
+    ['sonidoContador', 'no'],
+  ] as const)('un ajuste dañado (%s: %s) vuelve al de por defecto', async (clave, valor) => {
+    const { db, repo } = nuevoRepo();
+    await db.ajustes.put({ clave, valor, actualizadoEn: '' });
+    expect(await repo.leerPreferencias()).toEqual(PREFERENCIAS_POR_DEFECTO);
+  });
+
+  it('la fecha de inicio elegida se respeta, y una imposible no se guarda', async () => {
+    const { repo } = nuevoRepo();
+    await repo.guardarPreferencia('fechaInicio', '2015-03-01');
+    expect((await repo.leerPreferencias()).fechaInicio).toBe('2015-03-01');
+    await expect(repo.guardarPreferencia('fechaInicio', '0202-10-14')).rejects.toThrow(/fecha/);
   });
 
   it('el temporizador de Shiné registra la sesión al cumplirse el tiempo, una sola vez', async () => {
@@ -469,6 +527,52 @@ describe('repositorio', () => {
     expect(segunda).toMatchObject({ sesionesNuevas: 0, sesionesRepetidas: 1, ajustesNuevos: 0 });
     expect(await destino.db.sesiones.count()).toBe(2);
     expect((await destino.repo.leerPreferencias()).nivel).toBe(1);
+  });
+
+  it('una copia con registros repetidos en cualquier tabla se restaura igual, sin duplicar', async () => {
+    const origen = nuevoRepo();
+    await origen.repo.guardarPreferencia('nivel', 2);
+    await origen.repo.registrarSesion({
+      tipo: 'shine',
+      origen: 'app',
+      fechaLocal: '2026-10-18',
+      duracionSeg: 1800,
+    });
+    await origen.repo.registrarConteo({
+      practica: 'chenresi',
+      cantidad: 300,
+      fechaLocal: '2026-10-18',
+      origen: 'manual',
+    });
+    await origen.repo.registrarRespaldo('descarga', 2);
+    const { tablas, ...resto } = await origen.repo.exportarTodo();
+    const doble = <T>(lista: T[]) => [...lista, ...lista];
+    const lectura = leerCopia(
+      JSON.stringify({
+        ...resto,
+        tablas: {
+          ...tablas,
+          sesiones: doble(tablas.sesiones),
+          conteos: doble(tablas.conteos),
+          ajustes: doble(tablas.ajustes),
+          respaldos: doble(tablas.respaldos),
+        },
+      }),
+    );
+    if (!lectura.ok) throw new Error(lectura.error);
+
+    const { db, repo } = nuevoRepo();
+    expect(await repo.importarCopia(lectura.copia)).toMatchObject({
+      sesionesNuevas: 1,
+      sesionesRepetidas: 0,
+      conteosNuevos: 1,
+      conteosRepetidos: 0,
+      ajustesNuevos: 1,
+    });
+    expect(await db.sesiones.count()).toBe(1);
+    expect(await db.conteos.count()).toBe(1);
+    expect(await db.respaldos.count()).toBe(1);
+    expect((await repo.leerPreferencias()).nivel).toBe(2);
   });
 
   it('novedades: una instalación nueva no es usuario existente; con un registro o un ajuste elegido, sí', async () => {

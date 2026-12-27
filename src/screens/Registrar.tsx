@@ -5,11 +5,13 @@ import { Pantalla } from '../components/Pantalla';
 import { Seccion } from '../components/Seccion';
 import { repositorio } from '../db/repositorio';
 import type { TipoSesion } from '../db/schema';
+import { esFechaValida, FECHA_MINIMA } from '../domain/fechas';
 import { formatearFechaLarga, formatearNumero } from '../domain/formato';
 import { practicasDelNivel } from '../domain/niveles';
 import { esPractica, programa, type Practica } from '../domain/programa';
 import { useHoy } from '../hooks/useHoy';
 import { usePreferencias } from '../hooks/usePreferencias';
+import { useUnaVez } from '../hooks/useUnaVez';
 
 export function Registrar() {
   const [params, setParams] = useSearchParams();
@@ -66,12 +68,13 @@ function FormularioSesion({ alGuardar }: PropsFormulario) {
   // Como texto, igual que la cantidad: guardado como número, al borrar quedaba "0" y al escribir, "030".
   const [minutos, setMinutos] = useState(String(programa.minutosMeditacionDiaria));
   const [error, setError] = useState<string | null>(null);
+  const { ocupado, correr } = useUnaVez();
   const tituloMinutos = tipo === 'shine' ? 'Minutos de meditación' : 'Minutos de práctica';
 
-  async function guardar(e: FormEvent) {
+  function guardar(e: FormEvent) {
     e.preventDefault();
     const n = Math.round(Number(minutos));
-    try {
+    void correr(async () => {
       await repositorio.registrarSesion({
         tipo,
         origen: 'manual',
@@ -80,9 +83,7 @@ function FormularioSesion({ alGuardar }: PropsFormulario) {
       });
       const nombre = tipo === 'shine' ? 'Sesión de Shiné' : 'Sesión de preliminares';
       alGuardar(`${nombre} del ${formatearFechaLarga(fecha).toLowerCase()}: ${n} minutos.`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo guardar.');
-    }
+    }, alFallar(setError));
   }
 
   return (
@@ -122,7 +123,7 @@ function FormularioSesion({ alGuardar }: PropsFormulario) {
         </Seccion>
 
         <MensajeError mensaje={error} />
-        <button type="submit" className={clasesBoton('principal')}>
+        <button type="submit" className={clasesBoton('principal')} disabled={ocupado}>
           Guardar
         </button>
         <BotonCancelar />
@@ -142,12 +143,13 @@ function FormularioConteo({ alGuardar, inicial }: PropsFormulario & { inicial: s
   const [cantidad, setCantidad] = useState('');
   const [restar, setRestar] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { ocupado, correr } = useUnaVez();
   const { unidad } = programa.practicas[practica];
 
-  async function guardar(e: FormEvent) {
+  function guardar(e: FormEvent) {
     e.preventDefault();
     const n = Number(cantidad);
-    try {
+    void correr(async () => {
       await repositorio.registrarConteo({
         practica,
         cantidad: restar ? -n : n,
@@ -156,9 +158,7 @@ function FormularioConteo({ alGuardar, inicial }: PropsFormulario & { inicial: s
       });
       const accion = restar ? 'Se restaron' : 'Se sumaron';
       alGuardar(`${accion} ${formatearNumero(n)} ${unidad} el ${formatearFechaLarga(fecha).toLowerCase()}.`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo guardar.');
-    }
+    }, alFallar(setError));
   }
 
   return (
@@ -209,7 +209,7 @@ function FormularioConteo({ alGuardar, inicial }: PropsFormulario & { inicial: s
         </Seccion>
 
         <MensajeError mensaje={error} />
-        <button type="submit" className={clasesBoton('principal')}>
+        <button type="submit" className={clasesBoton('principal')} disabled={ocupado}>
           {restar ? 'Guardar la corrección' : 'Guardar'}
         </button>
         <BotonCancelar />
@@ -217,6 +217,9 @@ function FormularioConteo({ alGuardar, inicial }: PropsFormulario & { inicial: s
     </Pantalla>
   );
 }
+
+const alFallar = (setError: (mensaje: string) => void) => (err: unknown) =>
+  setError(err instanceof Error ? err.message : 'No se pudo guardar.');
 
 function CampoFecha(props: { valor: string; maximo: string; alCambiar: (v: string) => void }) {
   return (
@@ -228,12 +231,13 @@ function CampoFecha(props: { valor: string; maximo: string; alCambiar: (v: strin
         id="fecha"
         type="date"
         required
+        min={FECHA_MINIMA}
         max={props.maximo}
         value={props.valor}
         onChange={(e) => props.alCambiar(e.target.value)}
         className={claseCampoFecha}
       />
-      <p className="text-tenue">{props.valor && formatearFechaLarga(props.valor)}</p>
+      <p className="text-tenue">{esFechaValida(props.valor) && formatearFechaLarga(props.valor)}</p>
     </Seccion>
   );
 }

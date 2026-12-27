@@ -4,7 +4,7 @@
 import { borradorComoConteo, idConteoDeBorrador, type CopiaLeida } from '../backup/importar';
 import { infoDelDia } from '../domain/calendario';
 import { esCantidadValida } from '../domain/conteos';
-import { diaDeSemana, esFechaValida, fechaLocalDe } from '../domain/fechas';
+import { diaDeSemana, esFechaInicioValida, esFechaValida, fechaLocalDe } from '../domain/fechas';
 import {
   esMadera,
   esTipoRecordatorios,
@@ -132,6 +132,9 @@ export function crearRepositorio(db: BaseMahamudra, ahora: () => Date = () => ne
   const hoy = () => fechaLocalDe(ahora());
 
   async function dispositivoId(): Promise<string> {
+    // Primero solo lee: así se puede exportar una copia aunque la base no pueda escribir.
+    const guardado = await db.ajustes.get(CLAVE_DISPOSITIVO);
+    if (typeof guardado?.valor === 'string') return guardado.valor;
     return db.transaction('rw', db.ajustes, async () => {
       const existente = await db.ajustes.get(CLAVE_DISPOSITIVO);
       if (typeof existente?.valor === 'string') return existente.valor;
@@ -145,6 +148,12 @@ export function crearRepositorio(db: BaseMahamudra, ahora: () => Date = () => ne
     const filas = await db.ajustes.toArray();
     const valores = Object.fromEntries(filas.map((f) => [f.clave, f.valor]));
     const prefs = { ...PREFERENCIAS_POR_DEFECTO, ...pick(valores, Object.keys(PREFERENCIAS_POR_DEFECTO)) };
+    if (!esFechaInicioValida(prefs.fechaInicio)) prefs.fechaInicio = PREFERENCIAS_POR_DEFECTO.fechaInicio;
+    if (!programa.niveles.some((n) => n.numero === prefs.nivel)) prefs.nivel = PREFERENCIAS_POR_DEFECTO.nivel;
+    if (!programa.compromisos.some((c) => c.id === prefs.compromiso))
+      prefs.compromiso = PREFERENCIAS_POR_DEFECTO.compromiso;
+    if (typeof prefs.sonidoContador !== 'boolean')
+      prefs.sonidoContador = PREFERENCIAS_POR_DEFECTO.sonidoContador;
     // 'chica' fue el nombre anterior de 'pequeno'; cualquier otro valor desconocido vuelve al de por defecto.
     if ((prefs.escalaTexto as string) === 'chica') prefs.escalaTexto = 'pequeno';
     if (!ESCALAS_VALIDAS.includes(prefs.escalaTexto))
@@ -162,7 +171,7 @@ export function crearRepositorio(db: BaseMahamudra, ahora: () => Date = () => ne
   }
 
   async function guardarPreferencia<K extends keyof Preferencias>(clave: K, valor: Preferencias[K]) {
-    if (clave === 'fechaInicio' && !esFechaValida(valor as string)) {
+    if (clave === 'fechaInicio' && !esFechaInicioValida(valor as string)) {
       throw new Error('La fecha de inicio no es válida.');
     }
     await db.ajustes.put({ clave, valor, actualizadoEn: ahora().toISOString() });
@@ -471,28 +480,34 @@ export function crearRepositorio(db: BaseMahamudra, ahora: () => Date = () => ne
   /** Lo que se agregaría con una copia: solo lo que no está (por id). No escribe nada. */
   async function planificarImportacion(copia: CopiaLeida) {
     const id = await dispositivoId();
-    const conteosDeLaCopia = [
-      ...copia.conteos,
-      ...copia.borradores.flatMap((b) => borradorComoConteo(b, id) ?? []),
-    ];
+    // Sin repetidos dentro de la copia: uno solo haría fallar toda la restauración. Si trae un conteo y
+    // su borrador abierto (un teléfono que restauró antes del arreglo de los ids), vale el borrador, que
+    // va último: tiene el total, igual que al terminarlo en el contador.
+    const sesionesDeLaCopia = sinRepetidos(copia.sesiones, (s) => s.id);
+    const conteosDeLaCopia = sinRepetidos(
+      [...copia.conteos, ...copia.borradores.flatMap((b) => borradorComoConteo(b, id) ?? [])],
+      (c) => c.id,
+    );
+    const ajustesDeLaCopia = sinRepetidos(copia.ajustes, (a) => a.clave);
+    const respaldosDeLaCopia = sinRepetidos(copia.respaldos, (r) => r.id);
     const [sesionesLocales, conteosLocales, ajustesLocales, respaldosLocales, borradoresLocales] =
       await Promise.all([
-        db.sesiones.bulkGet(copia.sesiones.map((s) => s.id)),
+        db.sesiones.bulkGet(sesionesDeLaCopia.map((s) => s.id)),
         db.conteos.bulkGet(conteosDeLaCopia.map((c) => c.id)),
-        db.ajustes.bulkGet(copia.ajustes.map((a) => a.clave)),
-        db.respaldos.bulkGet(copia.respaldos.map((r) => r.id)),
+        db.ajustes.bulkGet(ajustesDeLaCopia.map((a) => a.clave)),
+        db.respaldos.bulkGet(respaldosDeLaCopia.map((r) => r.id)),
         db.borradores.toArray(),
       ]);
     // Si en este teléfono sigue abierto el mismo conteo que la copia tenía sin terminar, manda el de
     // acá: al terminarlo se guarda con ese id. Convertir el de la copia lo contaría dos veces.
     const abiertos = new Set(borradoresLocales.map(idConteoDeBorrador));
-    const sesiones = copia.sesiones.filter((_, i) => !sesionesLocales[i]);
+    const sesiones = sesionesDeLaCopia.filter((_, i) => !sesionesLocales[i]);
     const conteos = conteosDeLaCopia.filter((c, i) => !conteosLocales[i] && !abiertos.has(c.id));
-    const ajustes = copia.ajustes.filter((_, i) => !ajustesLocales[i]);
-    const respaldos = copia.respaldos.filter((_, i) => !respaldosLocales[i]);
+    const ajustes = ajustesDeLaCopia.filter((_, i) => !ajustesLocales[i]);
+    const respaldos = respaldosDeLaCopia.filter((_, i) => !respaldosLocales[i]);
     const resumen: ResumenImportacion = {
       sesionesNuevas: sesiones.length,
-      sesionesRepetidas: copia.sesiones.length - sesiones.length,
+      sesionesRepetidas: sesionesDeLaCopia.length - sesiones.length,
       conteosNuevos: conteos.length,
       conteosRepetidos: conteosDeLaCopia.length - conteos.length,
       ajustesNuevos: ajustes.length,
@@ -532,6 +547,8 @@ export function crearRepositorio(db: BaseMahamudra, ahora: () => Date = () => ne
   }
 
   return {
+    /** Falla si la base no abre. Las consultas de Dexie se callan ese error y la pantalla queda vacía. */
+    abrir: async () => void (await db.open()),
     dispositivoId,
     leerPreferencias,
     guardarPreferencia,
@@ -571,6 +588,11 @@ export function crearRepositorio(db: BaseMahamudra, ahora: () => Date = () => ne
 
 export function totalBorrador(borrador: Pick<Borrador, 'pasos'> | undefined): number {
   return borrador ? borrador.pasos.reduce((a, b) => a + b, 0) : 0;
+}
+
+/** Un elemento por clave: si se repite, queda el último. */
+function sinRepetidos<T>(lista: T[], clave: (elemento: T) => string): T[] {
+  return [...new Map(lista.map((e) => [clave(e), e])).values()];
 }
 
 function pick(origen: Record<string, unknown>, claves: string[]): Record<string, unknown> {

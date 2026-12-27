@@ -74,6 +74,21 @@ describe('leerCopia', () => {
     expect(r.copia.descartados).toBe(4);
   });
 
+  it('una fecha de copia ilegible queda vacía, y un respaldo con fecha inválida se descarta', () => {
+    const respaldo = { id: 'r1', creadoEn: '2026-10-18T10:00:00.000Z', fechaLocal: '2026-10-18' };
+    const r = leerCopia(
+      copia(
+        { sesiones: [sesion], respaldos: [respaldo, { ...respaldo, id: 'r2', fechaLocal: 'ayer' }] },
+        { exportadoEn: 'ayer' },
+      ),
+    );
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.copia.exportadoEn).toBe('');
+    expect(r.copia.sesiones).toHaveLength(1);
+    expect(r.copia.respaldos.map((x) => x.id)).toEqual(['r1']);
+  });
+
   it('los recordatorios elegidos viajan en la copia, como cualquier ajuste', () => {
     const ajustes = [
       { clave: 'recordatoriosShine', valor: 'fijos', actualizadoEn: '' },

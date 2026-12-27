@@ -1,8 +1,9 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { createHashRouter, Navigate, Outlet, RouterProvider, ScrollRestoration } from 'react-router';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { Navegacion } from './components/Navegacion';
-import type { EscalaTexto } from './db/repositorio';
+import { PantallaError } from './components/PantallaError';
+import { repositorio, type EscalaTexto } from './db/repositorio';
 import { usePreferencias } from './hooks/usePreferencias';
 import { Ajustes } from './screens/Ajustes';
 import { Contador } from './screens/Contador';
@@ -63,6 +64,7 @@ function Raiz() {
 const router = createHashRouter([
   {
     element: <Raiz />,
+    errorElement: <PantallaError />,
     children: [
       {
         element: <Layout />,
@@ -86,6 +88,11 @@ const router = createHashRouter([
 ]);
 
 export function App() {
+  const [fallo, setFallo] = useState<Error | null>(null);
+  useEffect(() => {
+    repositorio.abrir().catch((e: unknown) => setFallo(e instanceof Error ? e : new Error(String(e))));
+  }, []);
+
   const prefs = usePreferencias();
   const escala = prefs?.escalaTexto ?? 'pequeno';
   const apariencia = prefs?.apariencia;
@@ -96,5 +103,7 @@ export function App() {
 
   useEffect(() => (apariencia ? aplicarApariencia(apariencia) : undefined), [apariencia]);
 
+  // Sin la base no hay nada para mostrar: lo atrapa LimiteDeError (ver main.tsx).
+  if (fallo) throw fallo;
   return <RouterProvider router={router} />;
 }

@@ -13,6 +13,8 @@ export function puedeCompartirArchivos(): boolean {
 /**
  * Arma la copia completa (JSON) y la envía o la descarga. Registra la copia en el log
  * solo si se completó. Devuelve null si la persona cerró el menú Compartir sin elegir nada.
+ * Si el archivo se entregó pero no se pudo anotar (la base no puede escribir), la copia está hecha:
+ * lo peor que pasa es que Hoy la vuelva a pedir.
  */
 export async function hacerCopia(repo: Repositorio, metodo: MetodoCopia): Promise<MetodoCopia | null> {
   const copia = await repo.exportarTodo();
@@ -31,7 +33,7 @@ export async function hacerCopia(repo: Repositorio, metodo: MetodoCopia): Promis
     descargar(archivo);
   }
 
-  await repo.registrarRespaldo(metodo, registros);
+  await repo.registrarRespaldo(metodo, registros).catch(() => {});
   return metodo;
 }
 

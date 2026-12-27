@@ -14,6 +14,13 @@ export function esFechaValida(fecha: string): boolean {
   return mes >= 1 && mes <= 12 && dia >= 1 && dia <= diasDelMes(a, mes);
 }
 
+/** Una fecha anterior a esta es un error de tipeo (el año "0202"): ningún registro es tan viejo. */
+export const FECHA_MINIMA = '1980-01-01';
+
+export function esFechaInicioValida(fecha: string): boolean {
+  return esFechaValida(fecha) && fecha >= FECHA_MINIMA;
+}
+
 export function diasEntre(desde: string, hasta: string): number {
   return Math.round((aUtc(hasta) - aUtc(desde)) / 86_400_000);
 }

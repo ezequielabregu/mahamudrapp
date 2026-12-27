@@ -67,7 +67,13 @@ function esAjuste(v: unknown): v is Ajuste {
 }
 
 function esRespaldo(v: unknown): v is Respaldo {
-  return esObjeto(v) && esTexto(v.id) && esTexto(v.creadoEn) && esTexto(v.fechaLocal);
+  return (
+    esObjeto(v) &&
+    esTexto(v.id) &&
+    esTexto(v.creadoEn) &&
+    esTexto(v.fechaLocal) &&
+    esFechaValida(v.fechaLocal)
+  );
 }
 
 function esBorrador(v: unknown): v is Borrador {
@@ -118,7 +124,9 @@ export function leerCopia(texto: string): ResultadoLectura {
   return {
     ok: true,
     copia: {
-      exportadoEn: esTexto(datos.exportadoEn) ? datos.exportadoEn : '',
+      // Solo se muestra: si no se entiende, queda vacía y la copia se restaura igual.
+      exportadoEn:
+        esTexto(datos.exportadoEn) && !Number.isNaN(Date.parse(datos.exportadoEn)) ? datos.exportadoEn : '',
       versionEsquema: datos.versionEsquema,
       sesiones: sesiones.validos,
       conteos: conteos.validos,

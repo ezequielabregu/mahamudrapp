@@ -7,7 +7,7 @@ import { GrupoSeccion } from '../components/GrupoSeccion';
 import { Pantalla } from '../components/Pantalla';
 import { Seccion } from '../components/Seccion';
 import { repositorio, type Apariencia, type EscalaTexto, type Preferencias } from '../db/repositorio';
-import { esFechaValida } from '../domain/fechas';
+import { esFechaInicioValida, FECHA_MINIMA, sumarMeses } from '../domain/fechas';
 import { contar, formatearFechaCorta, haceCuanto } from '../domain/formato';
 import { novedades, ultimaFecha } from '../domain/novedades';
 import { programa } from '../domain/programa';
@@ -15,6 +15,7 @@ import type { Madera } from '../domain/recordatorios';
 import { useHoy } from '../hooks/useHoy';
 import { useInstalacion } from '../hooks/useInstalacion';
 import { usePreferencias } from '../hooks/usePreferencias';
+import { useUnaVez } from '../hooks/useUnaVez';
 
 const APARIENCIAS: { id: Apariencia; titulo: string; descripcion: string }[] = [
   { id: 'automatica', titulo: 'Automática', descripcion: 'Sigue el modo claro u oscuro del teléfono.' },
@@ -46,12 +47,16 @@ export function Ajustes() {
 
 function FormularioAjustes({ prefs }: { prefs: Preferencias }) {
   const instalacion = useInstalacion();
+  // El año de práctica puede empezar más adelante, pero no más de un año: sería un error de tipeo.
+  const fechaMaxima = sumarMeses(useHoy(), 12);
   const [fecha, setFecha] = useState(prefs.fechaInicio);
   const [fechaGuardada, setFechaGuardada] = useState(false);
   const almacenamiento = useAlmacenamientoPersistente();
 
+  const fechaUtil = esFechaInicioValida(fecha) && fecha <= fechaMaxima;
+
   async function guardarFecha() {
-    if (!esFechaValida(fecha)) return;
+    if (!fechaUtil) return;
     await repositorio.guardarPreferencia('fechaInicio', fecha);
     setFechaGuardada(true);
   }
@@ -72,6 +77,8 @@ function FormularioAjustes({ prefs }: { prefs: Preferencias }) {
           <input
             id="fecha-inicio"
             type="date"
+            min={FECHA_MINIMA}
+            max={fechaMaxima}
             value={fecha}
             onChange={(e) => {
               setFecha(e.target.value);
@@ -82,7 +89,7 @@ function FormularioAjustes({ prefs }: { prefs: Preferencias }) {
           <button
             type="button"
             className={clasesBoton()}
-            disabled={fecha === prefs.fechaInicio || !esFechaValida(fecha)}
+            disabled={fecha === prefs.fechaInicio || !fechaUtil}
             onClick={guardarFecha}
           >
             Guardar la fecha
@@ -291,20 +298,24 @@ function BorrarRegistros() {
   const registros = useLiveQuery(() => repositorio.cantidadDeRegistros(), []);
   const [confirmando, setConfirmando] = useState(false);
   const [estado, setEstado] = useState<string | null>(null);
+  const { ocupado, correr } = useUnaVez();
   if (!registros) return null;
 
   const total = registros.sesiones + registros.conteos;
   const copiaDeHoy = ultima?.fechaLocal === hoy;
 
-  async function borrar() {
-    try {
-      await repositorio.borrarRegistros();
-      setEstado('Se borraron todos los registros.');
-    } catch (err) {
-      setEstado(err instanceof Error ? err.message : 'No se pudo borrar.');
-    } finally {
+  function borrar() {
+    const terminar = (mensaje: string) => {
+      setEstado(mensaje);
       setConfirmando(false);
-    }
+    };
+    void correr(
+      async () => {
+        await repositorio.borrarRegistros();
+        terminar('Se borraron todos los registros.');
+      },
+      (err) => terminar(err instanceof Error ? err.message : 'No se pudo borrar.'),
+    );
   }
 
   return (
@@ -338,6 +349,7 @@ function BorrarRegistros() {
               <button
                 type="button"
                 className={`${claseBotonPeligro} bg-peligro text-superficie`}
+                disabled={ocupado}
                 onClick={borrar}
               >
                 Sí, borrar todo

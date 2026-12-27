@@ -8,6 +8,7 @@ import { formatearNumero } from '../domain/formato';
 import { esPractica, programa, type Practica } from '../domain/programa';
 import { usePantallaEncendida } from '../hooks/usePantallaEncendida';
 import { usePreferencias } from '../hooks/usePreferencias';
+import { useUnaVez } from '../hooks/useUnaVez';
 
 export function Contador() {
   const { practica } = useParams();
@@ -21,6 +22,7 @@ function PantallaContador({ practica }: { practica: Practica }) {
   const pantallaEncendida = usePantallaEncendida();
   const borrador = useLiveQuery(() => repositorio.borrador(practica), [practica]);
   const [error, setError] = useState<string | null>(null);
+  const { ocupado, correr } = useUnaVez();
   const datos = programa.practicas[practica];
   const total = totalBorrador(borrador);
 
@@ -35,14 +37,24 @@ function PantallaContador({ practica }: { practica: Practica }) {
     }
   }
 
-  async function terminar() {
+  async function deshacer() {
     try {
-      const guardado = await repositorio.guardarBorrador(practica);
-      const mensaje = guardado > 0 ? `Guardado: ${formatearNumero(guardado)} ${datos.unidad}.` : undefined;
-      navigate('/', { state: { mensaje } });
+      await repositorio.deshacerEnBorrador(practica);
+      setError(null);
     } catch {
-      setError('No se pudo guardar. Tu conteo sigue anotado: probá de nuevo.');
+      setError('No se pudo deshacer. Probá de nuevo.');
     }
+  }
+
+  function terminar() {
+    void correr(
+      async () => {
+        const guardado = await repositorio.guardarBorrador(practica);
+        const mensaje = guardado > 0 ? `Guardado: ${formatearNumero(guardado)} ${datos.unidad}.` : undefined;
+        navigate('/', { state: { mensaje } });
+      },
+      () => setError('No se pudo guardar. Tu conteo sigue anotado: probá de nuevo.'),
+    );
   }
 
   // En esta pantalla los tamaños tienen tope según el ancho del teléfono: con letra muy grande,
@@ -68,13 +80,14 @@ function PantallaContador({ practica }: { practica: Practica }) {
             type="button"
             className={claseChico}
             disabled={!borrador || borrador.pasos.length === 0}
-            onClick={() => repositorio.deshacerEnBorrador(practica)}
+            onClick={deshacer}
           >
             Deshacer
           </button>
           <button
             type="button"
             className="inline-flex min-h-[max(48px,min(3rem,13vw))] min-w-0 items-center justify-center rounded-full bg-acento px-2 text-[min(1.1rem,4.6vw)] font-semibold whitespace-nowrap text-sobre-acento active:brightness-110"
+            disabled={ocupado}
             onClick={terminar}
           >
             Terminar
